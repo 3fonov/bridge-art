@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bridge-art"
+version = "0.1.0"
+description = "Experimental ring bridge calibration G-code for Bambu X1C"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+images = ["numpy>=1.24", "Pillow>=10"]
+
+[project.scripts]
+bridge-art = "bridge_art.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["bridge_art*", "algorithms*"]
