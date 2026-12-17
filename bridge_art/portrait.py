@@ -42,11 +42,11 @@ def prepare_target(image, crop=None, silhouette=None):
                                       "percentile_stretch":[2,98],"gray_limits":[float(low),float(high)]}
 
 
-def render(pins, edges, path, diameter=0.3, hanger=False):
+def render(pins, edges, path, diameter=0.3, hanger=False, background='#f6f4ef'):
     supersample=4
     scale=6*supersample
     size=(1040 if hanger else 960)*supersample
-    canvas=Image.new("RGB",(size,size),"#f6f4ef")
+    canvas=Image.new("RGB",(size,size),background)
     draw=ImageDraw.Draw(canvas)
     center=size/2
     if hanger:
@@ -64,7 +64,7 @@ def render(pins, edges, path, diameter=0.3, hanger=False):
     draw.ellipse((center-inner,center-inner,center+inner,center+inner),fill="white")
     if hanger:
         r=2.5*scale
-        draw.ellipse((center-r,cy-r,center+r,cy+r),fill="#f6f4ef")
+        draw.ellipse((center-r,cy-r,center+r,cy+r),fill=background)
     for a,b in edges:
         p,q=pins[a],pins[b]
         draw.line((center+p[0]*inner,center+p[1]*inner,center+q[0]*inner,center+q[1]*inner),fill="#111111",width=max(1,round(diameter*scale)))

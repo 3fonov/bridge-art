@@ -1,48 +1,320 @@
 <!doctype html>
 <html lang="ru">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:,">
-<title>Bridge Art — портрет из нитей</title>
-<link rel="stylesheet" href="/style.css">
-<script src="/app.js" defer></script>
-</head>
-<body>
-<header class="site-header"><a class="brand" href="/" aria-label="Bridge Art — главная"><span class="brand-mark" aria-hidden="true">◌</span> BRIDGE ART</a><span class="local-tag"><i></i> Локальная мастерская</span></header>
-<main>
-<section class="intro"><p class="eyebrow">ФОТО → НИТИ → 3D-ПЕЧАТЬ</p><h1>Портрет, сотканный<br>на 3D-принтере.</h1><p class="lede">Выберите кадр, настройте рисунок и получите файл для печати.<br class="desktop-break"> Каждая линия в превью — настоящая нить в G-code.</p></section>
-<div class="workspace">
-<form id="settings" class="panel controls">
-<section class="step"><div class="step-heading"><span class="step-number">01</span><h2>Выберите фотографию</h2></div>
-<label class="upload" id="upload-zone" for="photo"><span class="upload-icon" aria-hidden="true">↥</span><strong id="upload-title">Загрузить фото</strong><span>или перетащить сюда · JPEG, PNG, WebP</span><span class="upload-limit">До 10 МБ · фото остаётся на вашем компьютере</span><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Загрузить фотографию"></label>
-<div id="crop-editor" hidden><div class="crop-wrap"><canvas id="crop-canvas" width="560" height="560" aria-label="Круговой кадр фотографии. Для перемещения используйте ползунки ниже."></canvas><span class="crop-hint">Перетаскивайте фото внутри круга</span></div>
-<div class="slider-row"><label for="zoom">Масштаб</label><output id="zoom-value" for="zoom">1.0×</output></div><input id="zoom" type="range" min="1" max="4" step="0.01" value="1">
-<div class="position-controls"><label for="crop-x">По горизонтали<input id="crop-x" type="range" min="-100" max="100" step="1" value="0"></label><label for="crop-y">По вертикали<input id="crop-y" type="range" min="-100" max="100" step="1" value="0"></label></div>
-<button class="text-button" id="reset-crop" type="button">По центру</button></div>
-</section>
-<section class="step"><div class="step-heading"><span class="step-number">02</span><h2>Настройте рисунок</h2></div>
-<label class="field-label" for="algorithm">Характер рисунка</label><select id="algorithm" name="algorithm"><option value="features">Контуры и детали</option><option value="tonal">Тональный портрет</option></select><p class="field-help" id="algorithm-help">Подчёркивает черты лица. Светлая плотность по умолчанию.</p>
-<div class="slider-row"><label for="contrast">Контраст</label><output id="contrast-value" for="contrast">1.00×</output></div><input id="contrast" type="range" min="0.5" max="2" step="0.05" value="1"><div class="range-captions"><span>Мягче</span><span>Выразительнее</span></div>
-<div class="slider-row spaced"><label for="density">Плотность нитей</label><output id="density-value" for="density">55%</output></div><input id="density" type="range" min="0.3" max="1" step="0.05" value="0.55"><div class="range-captions"><span>Воздушнее</span><span>Темнее</span></div><p class="field-help">Меняет количество и расположение нитей. Подача пластика остаётся проверенной.</p>
-<details class="advanced"><summary>Лимит нитей</summary><div class="slider-row"><label for="line-limit">Максимум</label><output id="line-limit-value" for="line-limit">260</output></div><input id="line-limit" type="range" min="100" max="800" step="10" value="260"><p class="field-help">Алгоритм может остановиться раньше, если новые нити ухудшают рисунок.</p></details>
-<details class="advanced print-settings"><summary>Принтер и параметры нитей</summary>
-<label class="field-label" for="printer">Модель принтера</label><select id="printer" name="printer"><option value="x1c">Bambu Lab X1 Carbon · 0,4 мм</option><option value="p1s">Bambu Lab P1S · 0,4 мм</option><option value="p1p">Bambu Lab P1P · 0,4 мм</option></select>
-<p class="field-help" id="printer-help">Старт v4 проверен на X1 Carbon. Основа PLA из OrcaSlicer.</p>
-<div class="print-field-grid"><label for="bridge-speed">Скорость нитей, мм/с<input id="bridge-speed" name="bridge_speed" type="number" min="5" max="80" step="1" value="25" required></label><label for="bridge-temperature">Температура нитей, °C<input id="bridge-temperature" name="bridge_temperature" type="number" min="190" max="230" step="1" value="220" required></label><label for="retract">Ретракт, мм<input id="retract" name="retract" type="number" min="0" max="1.5" step="0.05" value="0.4" required></label></div><p class="field-help">Температура относится к нитям. Основание использует настройки PLA сохранённого профиля. Изменённые параметры требуют проверки печатью.</p>
-</details>
-</section>
-<div class="submit-area"><button class="primary" id="calculate" type="submit" disabled><span>Рассчитать рисунок</span><span aria-hidden="true">↗</span></button><p id="setup-hint">Начните с фотографии</p></div>
-</form>
-<section class="panel output-panel" aria-labelledby="preview-heading"><div class="preview-heading"><div><p class="eyebrow">ВАШ БУДУЩИЙ ОТПЕЧАТОК</p><h2 id="preview-heading">Превью нитей</h2></div><span class="dimension-tag">Ø150 мм</span></div>
-<div id="empty-state" class="empty-state"><div class="empty-ring" aria-hidden="true"><span>150</span><small>мм</small></div><h3>Всё начинается с кадра</h3><p>Загрузите фото и запустите расчёт.<br>Здесь появится рисунок из непрозрачных нитей Ø0,30 мм.</p></div>
-<div id="busy-state" class="busy-state" hidden><div class="spinner" aria-hidden="true"></div><h3 id="busy-title">Рассчитываем рисунок</h3><p>Подбираем настоящие хорды и готовим файл печати.<br>Это может занять несколько секунд.</p></div>
-<div id="error-state" class="error-state" hidden role="alert"><span aria-hidden="true">!</span><h3>Не удалось завершить расчёт</h3><p id="error-message"></p><button type="button" class="secondary" id="retry">Попробовать снова</button></div>
-<div id="result-state" hidden><div class="view-tabs" role="group" aria-label="Вид превью"><button type="button" id="show-threads" class="active" aria-pressed="true">Нити</button><button type="button" id="show-target" aria-pressed="false">Подготовленное фото</button></div><div class="preview-image-wrap"><img id="result-image" alt="Рассчитанный портрет из непрозрачных нитей физической толщины" width="960" height="960"></div><p id="stale-notice" class="stale-notice" hidden>Настройки изменились. Пересчитайте рисунок перед скачиванием.</p><div class="stats"><div><strong id="stat-strands">—</strong><span>нитей</span></div><div><strong id="stat-layers">—</strong><span>уровней нитей</span></div><div><strong id="stat-height">—</strong><span>общая высота</span></div><div><strong id="stat-time">—</strong><span>примерное время*</span></div></div><div class="download-area"><a id="download" class="primary download" download="bridge-art.gcode"><span>Скачать G-code</span><span aria-hidden="true">↓</span></a><p><span id="download-description">Готовый файл для microSD · Bambu Lab X1 Carbon</span></p></div><p class="estimate-note" id="time-note">* Оценка слайсера для основания + время движения нитей. Фактическое время может отличаться.</p><details class="result-details"><summary>Как читать превью</summary><p>Показаны фактические хорды непрозрачными линиями Ø0,30 мм. Пересечения не становятся темнее. Провисание, сварные утолщения и поведение пластика не моделируются.</p><p>Кольцо Ø150 / Ø140 мм, основание 1,5 мм. Полная высота включает уровни нитей, сплошные пояса и крышку 1 мм. Одно верхнее ушко с отверстием Ø5 мм и скруглённым сопряжением служит для подвеса.</p><div class="artifact-links"><a id="plan-link" download>План нитей · JSON</a><a id="report-link" download>Отчёт · JSON</a></div></details></div>
-<p class="status-line" id="status-line" role="status" aria-live="polite"></p>
-<div class="profile-strip"><span class="profile-icon" aria-hidden="true">▧</span><div><strong id="profile-title">Профиль X1 Carbon</strong><p id="profile-description">Сопло 0,4 мм · PLA · нити 220 °C</p></div><span class="profile-lock" aria-hidden="true">✓</span></div>
-</section>
-</div>
-<details class="print-notes"><summary>Что проверено на принтере</summary><p>Старт нити v4 и тональный портрет подтверждены физической печатью. Светлый вариант features v5, распределение по уровням, сплошные пояса, верхняя крышка и ушко проверены программно; физическая печать этого сочетания ещё не подтверждена.</p><p>Приложение формирует G-code на основе сохранённого профиля OrcaSlicer. Скачайте файл и перенесите на microSD. Профили P1S и P1P проверяются программно и ещё не подтверждены физической печатью. Отправка команд принтеру здесь не выполняется.</p></details>
-<footer>BRIDGE ART <span>Локальный инструмент · Фото не отправляются во внешние сервисы</span></footer>
-</main>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Bridge Art — фото становится нитью</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+    <script src="/analytics.js" defer></script>
+  </head>
+  <body data-step="upload">
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Bridge Art — начать заново"
+        ><svg viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="14" />
+          <path
+            d="M6 6 26 26M2 16 26 6 16 30 6 6 30 16 6 26 16 2 26 26Z"
+          /></svg
+        >BRIDGE ART</a
+      >
+      <nav aria-label="Этапы создания">
+        <ol class="steps">
+          <li aria-current="step"><span>01</span> Фотография</li>
+          <li><span>02</span> Вариант</li>
+          <li><span>03</span> Нити</li>
+        </ol>
+      </nav>
+      <span class="header-note">Фото → нити → 3D-печать</span>
+    </header>
+    <main>
+      <div class="page-heading">
+        <p class="eyebrow" id="eyebrow">ВАШ КАДР. НОВАЯ ФОРМА.</p>
+        <h1 id="heading">Фото становится нитью</h1>
+        <p class="lede" id="lede">
+          Начните с фотографии. Всё остальное — вокруг неё.
+        </p>
+      </div>
+      <section id="editor" aria-label="Фотография и рисунок">
+        <div class="ring-stage" id="ring-stage">
+          <div class="ring" id="ring">
+            <label class="upload-zone" id="upload-zone" for="photo"
+              ><span class="upload-icon" aria-hidden="true">↥</span
+              ><strong>Загрузить фотографию</strong
+              ><span>или перетащите её в кольцо</span
+              ><small>JPEG, PNG, WebP · до 10 МБ</small></label
+            >
+            <canvas
+              id="crop-canvas"
+              width="960"
+              height="960"
+              hidden
+              tabindex="0"
+              aria-label="Кадр фотографии. Перетаскивайте фото или перемещайте стрелками. Масштаб можно настроить под кольцом."
+            ></canvas>
+            <img
+              id="result-image"
+              width="960"
+              height="960"
+              alt="Рисунок из рассчитанных нитей"
+              hidden
+            />
+            <div class="ring-loading" id="ring-loading" hidden>
+              <span class="spinner" aria-hidden="true"></span
+              ><strong id="busy-title">Рассчитываем нити</strong
+              ><span id="busy-detail"
+                >Подбираем линии для выбранного варианта</span
+              >
+            </div>
+          </div>
+          <span class="ring-caption" id="ring-caption"
+            >Ø 150 мм <span>·</span> PLA <span>·</span> сопло 0,4 мм</span
+          >
+        </div>
+        <div id="crop-controls" class="crop-controls" hidden>
+          <div class="zoom-control">
+            <label for="zoom">Масштаб</label
+            ><input
+              id="zoom"
+              type="range"
+              min="1"
+              max="4"
+              step="0.01"
+              value="1"
+            /><output id="zoom-value" for="zoom">1,0×</output>
+          </div>
+          <p class="crop-help">Перетащите фото, чтобы выбрать кадр</p>
+          <div class="crop-tools">
+            <button type="button" class="text-button" id="reset-crop">
+              По центру</button
+            ><label class="text-button" for="photo">Другое фото</label>
+          </div>
+          <button type="button" class="primary" id="generate">
+            Сгенерировать <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+        <div id="result-controls" class="result-controls" hidden>
+          <div class="stats">
+            <div><strong id="stat-strands">—</strong><span>нитей</span></div>
+            <div><strong id="stat-layers">—</strong><span>уровней</span></div>
+            <div><strong id="stat-height">—</strong><span>высота</span></div>
+          </div>
+          <button type="button" id="open-download" class="primary">
+            Скачать GCode <span aria-hidden="true">↓</span></button
+          ><button type="button" class="text-button" id="back-variants">
+            Выбрать другой вариант
+          </button>
+          <details class="preview-notes">
+            <summary>Как читать превью</summary>
+            <p>
+              Каждая линия — рассчитанная нить Ø0,30 мм. Провисание и утолщения
+              на пересечениях в превью не показаны.
+            </p>
+          </details>
+        </div>
+      </section>
+      <section id="variants-section" hidden aria-label="25 вариантов обработки">
+        <div class="gallery-toolbar">
+          <button class="frame-button" type="button" id="edit-crop">
+            <img
+              id="frame-image"
+              alt="Выбранный кадр"
+              width="64"
+              height="64"
+            /><span>Изменить кадр <span aria-hidden="true">↗</span></span>
+          </button>
+          <p>25 вариантов <span>·</span> 3 алгоритма</p>
+        </div>
+        <div id="variants-grid" class="variants-grid"></div>
+        <p class="gallery-note">
+          Быстрые эскизы из нитей. После выбора уточним рисунок для печати.
+        </p>
+      </section>
+      <div id="error-box" class="error-box" hidden role="alert">
+        <strong id="error-title">Не удалось завершить расчёт</strong>
+        <p id="error-message"></p>
+        <button type="button" class="secondary" id="retry">
+          Попробовать снова
+        </button>
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <input
+        id="photo"
+        class="visually-hidden"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        aria-label="Выбрать фотографию"
+      />
+    </main>
+    <footer>
+      <span>Создавайте из обычного — своё.</span
+      ><span>Фото обрабатывается на этом компьютере</span>
+      <a
+        class="privacy-link"
+        href="https://trifonov.studio/legal/"
+        target="_blank"
+        rel="noopener noreferrer"
+        >Политика обработки персональных данных</a
+      >
+    </footer>
+    <dialog id="download-dialog" aria-labelledby="download-title">
+      <button
+        type="button"
+        class="close-button"
+        id="close-dialog"
+        aria-label="Закрыть окно"
+      >
+        ×
+      </button>
+      <div class="download-layout">
+        <aside class="download-preview">
+          <p class="eyebrow">ВАШ РИСУНОК</p>
+          <img
+            id="dialog-preview"
+            width="480"
+            height="480"
+            alt="Выбранное кольцо из нитей"
+          />
+          <p>Ø 150 мм · PLA · сопло 0,4 мм</p>
+          <span id="export-stats"></span>
+        </aside>
+        <div class="download-content">
+          <form id="print-settings">
+            <p class="eyebrow">ПОСЛЕДНИЙ ШАГ</p>
+            <h2 id="download-title">Подготовим к печати</h2>
+            <p class="dialog-lede">
+              Выберите принтер. Соберём GCode с вашим рисунком и настройками.
+            </p>
+            <label for="printer">Модель принтера</label
+            ><select id="printer" name="printer">
+              <option value="x1c">Bambu Lab X1 Carbon</option>
+              <option value="p1s">Bambu Lab P1S</option>
+              <option value="p1p">Bambu Lab P1P</option>
+            </select>
+            <div class="print-fields">
+              <label for="bridge-speed"
+                >Скорость нитей, мм/с<input
+                  id="bridge-speed"
+                  name="bridge_speed"
+                  type="number"
+                  min="5"
+                  max="80"
+                  step="1"
+                  value="25"
+                  required /></label
+              ><label for="bridge-temperature"
+                >Температура нитей, °C<input
+                  id="bridge-temperature"
+                  name="bridge_temperature"
+                  type="number"
+                  min="190"
+                  max="230"
+                  step="1"
+                  value="220"
+                  required /></label
+              ><label for="retract"
+                >Ретракт, мм<input
+                  id="retract"
+                  name="retract"
+                  type="number"
+                  min="0"
+                  max="1.5"
+                  step="0.05"
+                  value="0.4"
+                  required
+              /></label>
+            </div>
+            <p class="field-help">
+              Эти настройки относятся к нитям. Основание печатается по
+              сохранённому профилю PLA.
+            </p>
+            <details class="validation-notes">
+              <summary>О профилях печати</summary>
+              <p>
+                Старт v4 и тональный рисунок проверены печатью на X1 Carbon.
+                Профили P1S/P1P, ушко, уровни и изменённые настройки проверены
+                программно; физическая печать этого сочетания ещё не
+                подтверждена.
+              </p>
+            </details>
+            <button class="primary" id="download" type="submit">
+              Скачать <span aria-hidden="true">↓</span>
+            </button>
+            <p class="field-help">Файл .gcode для переноса на microSD</p>
+          </form>
+          <section
+            id="download-followup"
+            hidden
+            aria-labelledby="followup-title"
+          >
+            <p class="eyebrow">ПРОДОЛЖИМ СОЗДАВАТЬ</p>
+            <h2 id="followup-title">Пока готовится файл</h2>
+            <p
+              class="dialog-lede"
+              id="download-state"
+              role="status"
+              aria-live="polite"
+            >
+              Собираем GCode. Скачивание начнётся автоматически — это окно можно
+              оставить открытым.
+            </p>
+            <div class="social-links">
+              <a
+                href="https://boosty.to/trifonov_workshop"
+                target="_blank"
+                rel="noopener noreferrer"
+                ><span class="social-icon boosty" aria-hidden="true">b</span
+                ><span
+                  ><strong>Учебник на Boosty</strong
+                  ><small>Разбираемся в 3D-моделировании и печати</small></span
+                ><span aria-hidden="true">↗</span></a
+              ><a
+                href="https://trifonov.studio"
+                target="_blank"
+                rel="noopener noreferrer"
+                ><span class="social-icon" aria-hidden="true"
+                  ><svg viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="9" />
+                    <ellipse cx="12" cy="12" rx="4" ry="9" />
+                    <path d="M3 12h18" /></svg></span
+                ><span
+                  ><strong>Студия Трифоновых</strong
+                  ><small>Проекты, идеи и изготовление на заказ</small></span
+                ><span aria-hidden="true">↗</span></a
+              ><a
+                href="https://www.youtube.com/channel/UCxsBzVMe3B7fCMkE0a3x7HA/"
+                target="_blank"
+                rel="noopener noreferrer"
+                ><span class="social-icon youtube" aria-hidden="true"
+                  ><svg viewBox="0 0 24 24">
+                    <rect x="2" y="5" width="20" height="14" rx="4" />
+                    <path d="m10 9 6 3-6 3Z" /></svg></span
+                ><span
+                  ><strong>Канал на YouTube</strong
+                  ><small>Видео о моделировании и 3D-печати</small></span
+                ><span aria-hidden="true">↗</span></a
+              ><a
+                href="https://vkvideo.ru/@club239494894"
+                target="_blank"
+                rel="noopener noreferrer"
+                ><span class="social-icon vk" aria-hidden="true">VK</span
+                ><span
+                  ><strong>Канал в VK Видео</strong
+                  ><small>Смотрите видео на удобной площадке</small></span
+                ><span aria-hidden="true">↗</span></a
+              >
+            </div>
+            <a id="save-again" class="secondary save-again" hidden download
+              >Скачать ещё раз</a
+            ><button type="button" class="secondary" id="retry-download" hidden>
+              Повторить скачивание</button
+            ><button type="button" class="text-button" id="edit-print" hidden>
+              Изменить настройки печати
+            </button>
+          </section>
+        </div>
+      </div>
+    </dialog>
+  </body>
+</html>

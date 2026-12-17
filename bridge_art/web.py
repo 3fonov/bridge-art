@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 import io
+import json
 import logging
 import math
 from pathlib import Path
@@ -13,13 +14,13 @@ import time
 import uuid
 import warnings
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.formparsers import MultiPartException
 
-from .web_pipeline import generate, trusted_base, profiles
+from .web_pipeline import generate, generate_variants, export_plan, trusted_base, profiles
 
 MAX_UPLOAD = 10*1024*1024
 MAX_BODY = MAX_UPLOAD+64*1024
@@ -79,8 +80,21 @@ def create_app():
         folder = root/key
         def progress(stage):
             with lock: jobs[key].update(status='running',stage=stage)
+        def variant_ready(variant):
+            ready = dict(variant, preview=f'/api/jobs/{key}/variant-{variant["id"]:02}.png')
+            with lock:
+                previous = (jobs[key].get('result') or {}).get('variants', [])
+                jobs[key]['result'] = dict(variants=[*previous, ready])
         try:
-            result = generate(folder/'source.png',folder,params,progress)
+            kind = jobs[key].get('kind', 'generate')
+            if kind == 'variants':
+                result = generate_variants(folder/'source.png', folder, params, progress, variant_ready)
+                for variant in result['variants']:
+                    variant['preview'] = f'/api/jobs/{key}/variant-{variant["id"]:02}.png'
+            elif kind == 'export':
+                result = export_plan(folder, json.loads((folder/'plan.json').read_text()), params, progress)
+            else:
+                result = generate(folder/'source.png',folder,params,progress)
             (folder/'source.png').unlink(missing_ok=True)
             with lock:
                 jobs[key].update(_finished=time.monotonic(),status='done',stage='Готово',result=result,
@@ -98,15 +112,16 @@ def create_app():
         try: trusted_base(); ready=True
         except (OSError,ValueError): ready=False
         return dict(base_ready=ready,max_upload_bytes=MAX_UPLOAD,max_pixels=MAX_PIXELS,
-                    algorithms=['features','tonal'],printers=profiles(),defaults=dict(algorithm='features',contrast=1,density=.55,line_limit=260,printer='x1c',bridge_speed=25,bridge_temperature=220,retract=.4),retention_seconds=TTL)
+                    algorithms=['features','tonal','multiscale'],printers=profiles(),defaults=dict(algorithm='features',contrast=1,brightness=1,density=.55,line_limit=260,printer='x1c',bridge_speed=25,bridge_temperature=220,retract=.4),retention_seconds=TTL)
 
+    @app.post('/api/variants',status_code=202)
     @app.post('/api/jobs',status_code=202)
-    async def submit(image: UploadFile=File(...),algorithm: str=Form('features'),
-                     contrast: float=Form(1),density: float=Form(.55),line_limit: int=Form(260),
+    async def submit(request: Request, image: UploadFile=File(...),algorithm: str=Form('features'),
+                     contrast: float=Form(1),brightness: float=Form(1),density: float=Form(.55),line_limit: int=Form(260),
                      printer: str=Form('x1c'),bridge_speed: float=Form(25),bridge_temperature: int=Form(220),retract: float=Form(.4),
                      crop_x: int|None=Form(None),crop_y: int|None=Form(None),crop_size: int|None=Form(None)):
         try:
-            if algorithm not in ('features','tonal') or not math.isfinite(contrast) or not .5<=contrast<=2 or not math.isfinite(density) or not .3<=density<=1 or not 100<=line_limit<=800:
+            if algorithm not in ('features','tonal','multiscale') or not math.isfinite(contrast) or not .5<=contrast<=2 or not math.isfinite(brightness) or not .5<=brightness<=1.5 or not math.isfinite(density) or not .3<=density<=1 or not 100<=line_limit<=800:
                 raise HTTPException(422,'Некорректные параметры расчёта.')
             if printer not in profiles() or not math.isfinite(bridge_speed) or not 5<=bridge_speed<=80 or not 190<=bridge_temperature<=230 or not math.isfinite(retract) or not 0<=retract<=1.5:
                 raise HTTPException(422,'Некорректные настройки принтера или нет готовой основы для выбранной модели.')
@@ -140,8 +155,8 @@ def create_app():
                 key=uuid.uuid4().hex
                 folder=root/key;folder.mkdir()
                 source.save(folder/'source.png')
-                jobs[key]=dict(id=key,status='queued',stage='В очереди',error=None,result=None,files={})
-                params=dict(algorithm=algorithm,contrast=contrast,density=density,line_limit=line_limit,crop=crop,printer=printer,bridge_speed=bridge_speed,bridge_temperature=bridge_temperature,retract=retract)
+                jobs[key]=dict(id=key,status='queued',stage='В очереди',error=None,result=None,files={},kind='variants' if request.url.path == '/api/variants' else 'generate')
+                params=dict(algorithm=algorithm,contrast=contrast,brightness=brightness,density=density,line_limit=line_limit,crop=crop,printer=printer,bridge_speed=bridge_speed,bridge_temperature=bridge_temperature,retract=retract)
                 executor.submit(worker,key,params)
                 return dict(jobs[key])
         finally: await image.close()
@@ -155,10 +170,42 @@ def create_app():
     @app.get('/api/jobs/{key}')
     def status(key: str): return get_job(key)
 
+    @app.post('/api/jobs/{key}/exports', status_code=202)
+    def export(key: str, printer: str=Form('x1c'),bridge_speed: float=Form(25),
+               bridge_temperature: int=Form(220),retract: float=Form(.4)):
+        if printer not in profiles() or not math.isfinite(bridge_speed) or not 5<=bridge_speed<=80 or not 190<=bridge_temperature<=230 or not math.isfinite(retract) or not 0<=retract<=1.5:
+            raise HTTPException(422,'Проверьте модель принтера, скорость, температуру и ретракт.')
+        try: trusted_base(printer)
+        except (OSError,ValueError) as exc: raise HTTPException(503,str(exc))
+        with lock:
+            item = get_job(key)
+            if item['status'] != 'done' or item.get('kind') == 'variants':
+                raise HTTPException(409,'Сначала выберите вариант и дождитесь расчёта нитей.')
+            if MAX_JOBS < 2:
+                raise HTTPException(429,'Очередь заполнена. Повторите скачивание позже.')
+            if len(jobs) >= MAX_JOBS:
+                completed = [(v.get('_finished',time.monotonic()), k) for k,v in jobs.items()
+                             if k != key and v['status'] in ('done','error')]
+                if not completed: raise HTTPException(429,'Очередь заполнена. Повторите скачивание позже.')
+                _, old = min(completed); shutil.rmtree(root/old,ignore_errors=True); del jobs[old]
+            new = uuid.uuid4().hex
+            folder = root/new; folder.mkdir()
+            for filename in ('plan.json','preview.png','target.png'):
+                shutil.copyfile(root/key/filename, folder/filename)
+            jobs[new] = dict(id=new,status='queued',stage='В очереди',error=None,result=None,files={},kind='export')
+            params = dict(printer=printer,bridge_speed=bridge_speed,bridge_temperature=bridge_temperature,retract=retract)
+            executor.submit(worker,new,params)
+            return dict(jobs[new])
+
     @app.get('/api/jobs/{key}/{filename}')
     def artifact(key: str,filename: str):
         item=get_job(key)
-        if filename not in ('preview.png','target.png','print.gcode','plan.json','report.json') or item['status']!='done':
+        allowed = ('preview.png','target.png','print.gcode','plan.json','report.json') if item.get('kind') != 'variants' else tuple(f'variant-{i:02}.png' for i in range(25))
+        ready = item['status'] == 'done'
+        if item.get('kind') == 'variants':
+            ready = any(filename == f'variant-{variant["id"]:02}.png'
+                        for variant in (item.get('result') or {}).get('variants', []))
+        if filename not in allowed or not ready or not (root/key/filename).is_file():
             raise HTTPException(404,'Файл пока недоступен.')
         return FileResponse(root/key/filename,filename=f'bridge-art-{key[:8]}-{filename}' if not filename.endswith('.png') else None,
                             headers={'Cache-Control':'no-store'})

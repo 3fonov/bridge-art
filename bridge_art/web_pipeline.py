@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from .geometry import Settings
 from .gcode import load_base
@@ -37,25 +37,69 @@ def trusted_base(printer='x1c'):
     return text
 
 
-def generate(image: Path, out: Path, params: dict, progress=lambda stage: None):
-    progress('Подготовка изображения')
-    square, target, processing = prepare_target(image, params.get('crop'))
+def processed_target(image, params, prepared=None):
+    square, target, processing = prepared if prepared is not None else prepare_target(image, params.get('crop'))
+    processing = dict(processing)
     if processing['gray_limits'][1]-processing['gray_limits'][0] < .01:
         target = np.asarray(square.convert('L').resize((192,192)),dtype=np.float32)/255
-    target = np.clip((target-.5)*params['contrast']+.5, 0, 1).astype(np.float32)
+    target = np.clip(((target-.5)*params['contrast']+.5)*params.get('brightness', 1), 0, 1).astype(np.float32)
     # Keep the aperture surround white after applying contrast.
     yy, xx = np.mgrid[:192,:192]
     target[(xx-95.5)**2+(yy-95.5)**2 > 95.5**2] = 1
-    Image.fromarray(np.uint8(target*255)).save(out/'target.png')
     processing['contrast'] = params['contrast']
-    progress('Подбор реальных хорд')
-    kwargs = dict(pin_count=240, line_count=params['line_limit'], seed=0)
-    solver_target = target
+    processing['brightness'] = params.get('brightness', 1)
+    return target, processing
+
+
+def generate_variants(image, out, params, progress=lambda stage: None, on_variant=lambda variant: None):
+    """Coarse chord studies rendered in black/white; no printer commands."""
+    variants = []
+    prepared = prepare_target(image, params.get('crop'))
+    rows = [('features', 'Детали · светлее', .45), ('features', 'Детали · насыщеннее', .7),
+            ('tonal', 'Свет и тень · мягче', .55), ('tonal', 'Свет и тень · глубже', .85),
+            ('multiscale', 'Крупное и мелкое', .65)]
+    levels = [(1.2, .8, 'Мягкий'), (1.1, 1, 'Светлый'), (1, 1.15, 'Сбалансированный'),
+              (.9, 1.4, 'Контрастный'), (.8, 1.7, 'Глубокий')]
+    for algorithm, title, density in rows:
+        for brightness, contrast, tone in levels:
+            index = len(variants)
+            progress(f'Рисуем эскиз {index+1} из 25')
+            settings = dict(algorithm=algorithm, brightness=brightness, contrast=contrast,
+                            density=density, line_limit=260)
+            target, _ = processed_target(image, {**params, **settings}, prepared)
+            solved = solve_target(target, settings, draft=True)
+            # One-bit output contains only opaque black chords on white,
+            # without a photographic underlay or simulated gray thread opacity.
+            study = Image.new('1', (384,384), 1)
+            draw = ImageDraw.Draw(study)
+            for a,b in solved['edges']:
+                x,y = solved['pins'][a]; u,v = solved['pins'][b]
+                draw.line((191.5+x*191.5,191.5+y*191.5,191.5+u*191.5,191.5+v*191.5),fill=0,width=1)
+            study.save(out/f'variant-{index:02}.png')
+            variants.append(dict(id=index, title=title, tone=tone,
+                                 draft_strands=len(solved['edges']), **settings))
+            on_variant(variants[-1])
+    return dict(variants=variants)
+
+
+def solve_target(target, params, draft=False):
+    if draft:
+        target = np.asarray(Image.fromarray(np.uint8(target*255)).resize((64,64),Image.Resampling.BOX),dtype=np.float32)/255
+    kwargs = dict(pin_count=80 if draft else 240,
+                  line_count=min(160,params['line_limit']) if draft else params['line_limit'], seed=0)
     if params['algorithm'] == 'features':
         kwargs['density_scale'] = params['density']
     else:
-        solver_target = 1-(1-target)*params['density']
-    result = importlib.import_module('algorithms.'+params['algorithm']).solve(solver_target, **kwargs)
+        target = 1-(1-target)*params['density']
+    return importlib.import_module('algorithms.'+params['algorithm']).solve(target, **kwargs)
+
+
+def generate(image: Path, out: Path, params: dict, progress=lambda stage: None):
+    progress('Подготовка изображения')
+    target, processing = processed_target(image, params)
+    Image.fromarray(np.uint8(target*255)).save(out/'target.png')
+    progress('Подбор реальных хорд')
+    result = solve_target(target, params)
     pins, edges = result['pins'], result['edges']
     if not edges:
         raise ValueError('Изображение слишком светлое: алгоритм не нашёл полезных нитей. Измените кадрирование, контраст или плотность.')
@@ -72,8 +116,21 @@ def generate(image: Path, out: Path, params: dict, progress=lambda stage: None):
                 batch_size=80, layer_counts=counts, preprocessing=processing,
                 solver_metrics=result.get('metrics',{}), parameters=params,
                 source_sha256=hashlib.sha256(image.read_bytes()).hexdigest(), **PROFILE)
-    progress('Превью непрозрачных нитей и полный G-code')
-    render(pins, edges, out/'preview.png', diameter=s.strand_diameter, **geometry)
+    progress('Превью рассчитанных нитей')
+    render(pins, edges, out/'preview.png', diameter=s.strand_diameter, background='#ffffff', **geometry)
+    return export_plan(out, plan, params, progress)
+
+
+def export_plan(out, plan, params, progress=lambda stage: None):
+    """Export the already solved chords for the selected printer, without solving again."""
+    progress('Готовим GCode для выбранного принтера')
+    printer = params.get('printer', 'x1c')
+    profile = profiles()[printer]
+    s = Settings(height=1.5, temperature=params.get('bridge_temperature',220),
+                 retract=params.get('retract',.4), speed=params.get('bridge_speed',25),
+                 hanger=profile.get('hanger',False))
+    pins, edges, counts = plan['pins'], plan['edges'], plan['layer_counts']
+    plan.update(printer=profile['label'], settings=asdict(s), parameters={**plan['parameters'], **params})
     base = trusted_base(printer)
     code, report = combine_image(base,s,pins,edges,batch_size=80,layer_counts=counts,**PROFILE)
     estimate = re.search(r'total estimated time: ([^;\n]+)', base)
@@ -86,6 +143,6 @@ def generate(image: Path, out: Path, params: dict, progress=lambda stage: None):
     (out/'print.gcode').write_text(code)
     (out/'plan.json').write_text(json.dumps(plan,ensure_ascii=False,indent=2))
     (out/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
-    return dict(strands=len(edges),layers=len(groups),total_height_mm=report['max_print_z_mm'],
+    return dict(strands=len(edges),layers=len(counts),total_height_mm=report['max_print_z_mm'],
                 estimated_seconds=report['rough_total_seconds'],layer_counts=counts,
                 clearance_mm=report['clearance_z_mm'],validation=report['physical_validation'])

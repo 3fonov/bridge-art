@@ -1,0 +1,32 @@
+"use strict";
+
+// Тот же счётчик, что в trifonov.studio/hugo.toml → params.yandexMetrikaID.
+(() => {
+  const counterId = 99692803;
+  // Как и в основном проекте, локальные просмотры не попадают в статистику.
+  if (
+    ["localhost", "127.0.0.1", "[::1]", "testserver", ""].includes(
+      location.hostname,
+    )
+  )
+    return;
+  const src = "https://mc.yandex.ru/metrika/tag.js";
+  window.ym =
+    window.ym ||
+    function () {
+      (window.ym.a = window.ym.a || []).push(arguments);
+    };
+  window.ym.l = Date.now();
+  if (![...document.scripts].some((script) => script.src === src)) {
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = src;
+    document.head.append(script);
+  }
+  window.ym(counterId, "init", {
+    clickmap: true,
+    accurateTrackBounce: true,
+    trackLinks: true,
+    webvisor: false,
+  });
+})();

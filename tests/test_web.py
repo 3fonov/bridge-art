@@ -2,6 +2,7 @@ import io
 import json
 from pathlib import Path
 import time
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from bridge_art.web import create_app, MAX_BODY
-from bridge_art.web_pipeline import trusted_base, profiles
+from bridge_art.web_pipeline import trusted_base, profiles, generate_variants
 
 
 def image_bytes(color='white'):
@@ -34,7 +35,7 @@ class WebTests(unittest.TestCase):
         self.fail('Job timed out')
 
     def test_reject_invalid_payloads(self):
-        for fields in ({'algorithm':'fake'},{'contrast':'nan'},{'density':2},{'line_limit':900},
+        for fields in ({'algorithm':'fake'},{'contrast':'nan'},{'brightness':'nan'},{'brightness':2},{'density':2},{'line_limit':900},
                        {'crop_x':0},{'crop_x':0,'crop_y':0,'crop_size':200}):
             self.assertEqual(self.submit(fields).status_code,422)
         self.assertEqual(self.submit(image=b'not a photo').status_code,422)
@@ -105,7 +106,7 @@ class WebTests(unittest.TestCase):
                 preview=Image.open(io.BytesIO(self.client.get(job['files']['preview']).content))
                 self.assertEqual(preview.size,(960,960))
                 # Hole centre at (0,+77.5mm), mapped through the expanded canvas.
-                self.assertEqual(preview.getpixel((480,51)),(246,244,239))
+                self.assertEqual(preview.getpixel((480,51)),(255,255,255))
                 self.assertEqual(preview.getpixel((480,28)),(16,44,71))
 
     def test_exif_orientation_crop_bounds(self):
@@ -117,6 +118,92 @@ class WebTests(unittest.TestCase):
         response=self.submit({'crop_x':0,'crop_y':20,'crop_size':60},stream.getvalue())
         self.assertEqual(response.status_code,202,response.text)
         self.wait(response.json()['id'])
+
+    def test_variants_then_multiscale_selection(self):
+        image = Path('assets/buddha-original.png').read_bytes()
+        with patch('bridge_art.web_pipeline.combine_image', side_effect=AssertionError('Gallery must not generate printer commands')):
+            response = self.client.post('/api/variants', files={'image':('portrait.png', image, 'image/png')},
+                                       data={'crop_x':70,'crop_y':170,'crop_size':245})
+            self.assertEqual(response.status_code,202,response.text)
+            job = self.wait(response.json()['id'])
+        self.assertEqual(job['status'],'done',job)
+        variants = job['result']['variants']
+        self.assertEqual(len(variants),25)
+        self.assertEqual({v['algorithm'] for v in variants},{'features','tonal','multiscale'})
+        self.assertEqual(len({(v['algorithm'],v['brightness'],v['contrast'],v['density']) for v in variants}),25)
+        thumbs = [self.client.get(v['preview']).content for v in variants]
+        self.assertTrue(all(v.startswith(b'\x89PNG') for v in thumbs))
+        self.assertEqual(len(set(thumbs)),25)
+        for thumbnail, variant in zip(thumbs, variants):
+            rendered = Image.open(io.BytesIO(thumbnail))
+            self.assertEqual(rendered.mode,'1')
+            self.assertEqual(rendered.getextrema(),(0,255))
+            self.assertGreater(variant['draft_strands'],0)
+            self.assertLessEqual(variant['draft_strands'],160)
+        self.assertFalse((self.app.state.root/job['id']/'source.png').exists())
+        self.assertEqual(self.client.get('/api/jobs/'+job['id']+'/print.gcode').status_code,404)
+        self.assertEqual(self.client.post('/api/jobs/'+job['id']+'/exports').status_code,409)
+        chosen = variants[22]
+        fields = {key:chosen[key] for key in ('algorithm','brightness','contrast','density')}
+        fields.update(line_limit=100,crop_x=70,crop_y=170,crop_size=245)
+        selected = self.wait(self.submit(fields,image).json()['id'])
+        self.assertEqual(selected['status'],'done',selected)
+        plan = self.client.get(selected['files']['plan']).json()
+        self.assertEqual(plan['variant'],'multiscale')
+        self.assertEqual(plan['preprocessing']['brightness'],chosen['brightness'])
+        self.assertEqual(plan['preprocessing']['crop'],[70,170,315,415])
+
+    def test_first_variant_is_available_before_gallery_finishes(self):
+        published, release = threading.Event(), threading.Event()
+        def controlled(image, out, params, progress, on_variant):
+            def publish(variant):
+                on_variant(variant)
+                if variant['id'] == 0:
+                    published.set()
+                    if not release.wait(10): raise RuntimeError('Test did not release gallery')
+            return generate_variants(image, out, params, progress, publish)
+        image = Path('assets/buddha-original.png').read_bytes()
+        with patch('bridge_art.web.generate_variants', side_effect=controlled):
+            try:
+                response = self.client.post('/api/variants', files={'image':('portrait.png',image,'image/png')})
+                self.assertEqual(response.status_code,202,response.text)
+                self.assertTrue(published.wait(5))
+                key = response.json()['id']
+                partial = self.client.get('/api/jobs/'+key).json()
+                self.assertEqual(partial['status'],'running')
+                self.assertEqual(len(partial['result']['variants']),1)
+                self.assertEqual(self.client.get(partial['result']['variants'][0]['preview']).status_code,200)
+                for name in ('variant-01.png','source.png','print.gcode'):
+                    self.assertEqual(self.client.get('/api/jobs/'+key+'/'+name).status_code,404)
+            finally:
+                release.set()
+            complete = self.wait(key)
+        self.assertEqual(complete['status'],'done',complete)
+        self.assertEqual(len(complete['result']['variants']),25)
+
+    def test_export_preserves_chords_and_uses_selected_machine(self):
+        image = Path('assets/buddha-original.png').read_bytes()
+        original = self.wait(self.submit({'line_limit':100},image).json()['id'])
+        self.assertEqual(original['status'],'done',original)
+        plan = self.client.get(original['files']['plan']).json()
+        for printer in profiles():
+            with self.subTest(printer=printer), patch('algorithms.features.solve', side_effect=AssertionError('Export must not solve again')):
+                response = self.client.post('/api/jobs/'+original['id']+'/exports',
+                    data=dict(printer=printer,bridge_speed=31,bridge_temperature=212,retract=.65))
+                self.assertEqual(response.status_code,202,response.text)
+                exported = self.wait(response.json()['id'])
+                self.assertEqual(exported['status'],'done',exported)
+                new_plan = self.client.get(exported['files']['plan']).json()
+                report = self.client.get(exported['files']['report']).json()
+                code = self.client.get(exported['files']['gcode']).text
+                self.assertEqual(new_plan['edges'],plan['edges'])
+                self.assertEqual(new_plan['pins'],plan['pins'])
+                self.assertEqual(report['base_gcode_sha256'],profiles()[printer]['sha256'])
+                self.assertEqual(report['settings']['speed'],31)
+                self.assertEqual(report['settings']['retract'],.65)
+                self.assertIn('M109 S212',code)
+                self.assertEqual(code.count('; STRAND '),len(plan['edges']))
+        self.assertEqual(self.client.post('/api/jobs/'+original['id']+'/exports',data={'printer':'fake'}).status_code,422)
 
     def test_completed_jobs_are_evicted(self):
         with patch('bridge_art.web.MAX_JOBS',1):
