@@ -112,12 +112,12 @@ def create_app():
         try: trusted_base(); ready=True
         except (OSError,ValueError): ready=False
         return dict(base_ready=ready,max_upload_bytes=MAX_UPLOAD,max_pixels=MAX_PIXELS,
-                    algorithms=['features','tonal','multiscale'],printers=profiles(),defaults=dict(algorithm='features',contrast=1,brightness=1,density=.55,line_limit=260,printer='x1c',bridge_speed=25,bridge_temperature=220,retract=.4),retention_seconds=TTL)
+                    algorithms=['features','tonal','multiscale'],printers=profiles(),defaults=dict(algorithm='features',contrast=1,brightness=1,density=.8,line_limit=800,printer='x1c',bridge_speed=25,bridge_temperature=220,retract=.4),retention_seconds=TTL)
 
     @app.post('/api/variants',status_code=202)
     @app.post('/api/jobs',status_code=202)
     async def submit(request: Request, image: UploadFile=File(...),algorithm: str=Form('features'),
-                     contrast: float=Form(1),brightness: float=Form(1),density: float=Form(.55),line_limit: int=Form(260),
+                     contrast: float=Form(1),brightness: float=Form(1),density: float=Form(.8),line_limit: int=Form(800),
                      printer: str=Form('x1c'),bridge_speed: float=Form(25),bridge_temperature: int=Form(220),retract: float=Form(.4),
                      crop_x: int|None=Form(None),crop_y: int|None=Form(None),crop_size: int|None=Form(None)):
         try:

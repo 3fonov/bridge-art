@@ -43,8 +43,11 @@ Latest tonal print: `experiments/tonal-v4/index.html` / `tonal.gcode`. Following
 physical feedback, the first 2 mm now use 20 mm/s and 140% flow, transitioning
 back over 3 mm to the tested v3 profile. The 312-chord image geometry is retained.
 
-Three independent agent-written optimizers now convert images to chords:
-tonal, feature-weighted and multiscale. See [v2 workflow and print notes](docs/buddha-v2.md).
+Three rendering strategies convert images to chords: tonal, feature-weighted
+and multiscale detail preparation. They share a global subpixel opaque-area
+optimizer with chord replacement. The web gallery uses the same 240-pin,
+up-to-800-chord calculation and physical-width renderer as the selected result.
+See [v2 workflow and print notes](docs/buddha-v2.md) for the earlier experiments.
 For the supplied Buddha image, open `experiments/buddha-v2/index.html`; it contains
 the comparisons, ready-built G-code and a short priming/locking test.
 

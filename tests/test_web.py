@@ -27,7 +27,7 @@ class WebTests(unittest.TestCase):
         return self.client.post('/api/jobs',data=data or {},files={'image':('../../danger.png',image or image_bytes(),'image/png')})
 
     def wait(self,key):
-        until=time.monotonic()+60
+        until=time.monotonic()+180
         while time.monotonic()<until:
             job=self.client.get('/api/jobs/'+key).json()
             if job['status'] in ('done','error'):return job
@@ -136,22 +136,27 @@ class WebTests(unittest.TestCase):
         self.assertEqual(len(set(thumbs)),25)
         for thumbnail, variant in zip(thumbs, variants):
             rendered = Image.open(io.BytesIO(thumbnail))
-            self.assertEqual(rendered.mode,'1')
-            self.assertEqual(rendered.getextrema(),(0,255))
+            self.assertEqual(rendered.mode,'RGB')
+            self.assertEqual(rendered.size,(960,960))
+            self.assertEqual(rendered.getpixel((0,0)),(255,255,255))
             self.assertGreater(variant['draft_strands'],0)
-            self.assertLessEqual(variant['draft_strands'],160)
+            self.assertLessEqual(variant['draft_strands'],variant['line_limit'])
+            self.assertEqual(variant['line_limit'],800)
         self.assertFalse((self.app.state.root/job['id']/'source.png').exists())
         self.assertEqual(self.client.get('/api/jobs/'+job['id']+'/print.gcode').status_code,404)
         self.assertEqual(self.client.post('/api/jobs/'+job['id']+'/exports').status_code,409)
         chosen = variants[22]
-        fields = {key:chosen[key] for key in ('algorithm','brightness','contrast','density')}
-        fields.update(line_limit=100,crop_x=70,crop_y=170,crop_size=245)
+        fields = {key:chosen[key] for key in ('algorithm','brightness','contrast','density','line_limit')}
+        fields.update(crop_x=70,crop_y=170,crop_size=245)
         selected = self.wait(self.submit(fields,image).json()['id'])
         self.assertEqual(selected['status'],'done',selected)
         plan = self.client.get(selected['files']['plan']).json()
         self.assertEqual(plan['variant'],'multiscale')
         self.assertEqual(plan['preprocessing']['brightness'],chosen['brightness'])
         self.assertEqual(plan['preprocessing']['crop'],[70,170,315,415])
+        self.assertEqual(len(plan['edges']), chosen['draft_strands'])
+        self.assertEqual(self.client.get(chosen['preview']).content,
+                         self.client.get(selected['files']['preview']).content)
 
     def test_first_variant_is_available_before_gallery_finishes(self):
         published, release = threading.Event(), threading.Event()
@@ -167,7 +172,7 @@ class WebTests(unittest.TestCase):
             try:
                 response = self.client.post('/api/variants', files={'image':('portrait.png',image,'image/png')})
                 self.assertEqual(response.status_code,202,response.text)
-                self.assertTrue(published.wait(5))
+                self.assertTrue(published.wait(15))
                 key = response.json()['id']
                 partial = self.client.get('/api/jobs/'+key).json()
                 self.assertEqual(partial['status'],'running')

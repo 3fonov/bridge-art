@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from .geometry import Settings
 from .gcode import load_base
@@ -52,12 +52,12 @@ def processed_target(image, params, prepared=None):
 
 
 def generate_variants(image, out, params, progress=lambda stage: None, on_variant=lambda variant: None):
-    """Coarse chord studies rendered in black/white; no printer commands."""
+    """Final-quality chord studies at physical strand width; no printer commands."""
     variants = []
     prepared = prepare_target(image, params.get('crop'))
-    rows = [('features', 'Детали · светлее', .45), ('features', 'Детали · насыщеннее', .7),
-            ('tonal', 'Свет и тень · мягче', .55), ('tonal', 'Свет и тень · глубже', .85),
-            ('multiscale', 'Крупное и мелкое', .65)]
+    rows = [('features', 'Детали · светлее', .8), ('features', 'Детали · насыщеннее', 1.),
+            ('tonal', 'Свет и тень · мягче', .7), ('tonal', 'Свет и тень · глубже', 1.),
+            ('multiscale', 'Крупное и мелкое', .9)]
     levels = [(1.2, .8, 'Мягкий'), (1.1, 1, 'Светлый'), (1, 1.15, 'Сбалансированный'),
               (.9, 1.4, 'Контрастный'), (.8, 1.7, 'Глубокий')]
     for algorithm, title, density in rows:
@@ -65,17 +65,15 @@ def generate_variants(image, out, params, progress=lambda stage: None, on_varian
             index = len(variants)
             progress(f'Рисуем эскиз {index+1} из 25')
             settings = dict(algorithm=algorithm, brightness=brightness, contrast=contrast,
-                            density=density, line_limit=260)
+                            density=density, line_limit=800)
             target, _ = processed_target(image, {**params, **settings}, prepared)
             solved = solve_target(target, settings, draft=True)
-            # One-bit output contains only opaque black chords on white,
-            # without a photographic underlay or simulated gray thread opacity.
-            study = Image.new('1', (384,384), 1)
-            draw = ImageDraw.Draw(study)
-            for a,b in solved['edges']:
-                x,y = solved['pins'][a]; u,v = solved['pins'][b]
-                draw.line((191.5+x*191.5,191.5+y*191.5,191.5+u*191.5,191.5+v*191.5),fill=0,width=1)
-            study.save(out/f'variant-{index:02}.png')
+            edges = [edge for group in schedule_layers(solved['pins'], solved['edges'], max_edges=80)
+                     for edge in group]
+            # Same geometry and renderer as the selected result. Antialiasing
+            # averages opaque physical-width strands, without a photo underlay.
+            render(solved['pins'], edges, out/f'variant-{index:02}.png',
+                   background='#ffffff', hanger=True)
             variants.append(dict(id=index, title=title, tone=tone,
                                  draft_strands=len(solved['edges']), **settings))
             on_variant(variants[-1])
@@ -83,10 +81,9 @@ def generate_variants(image, out, params, progress=lambda stage: None, on_varian
 
 
 def solve_target(target, params, draft=False):
-    if draft:
-        target = np.asarray(Image.fromarray(np.uint8(target*255)).resize((64,64),Image.Resampling.BOX),dtype=np.float32)/255
-    kwargs = dict(pin_count=80 if draft else 240,
-                  line_count=min(160,params['line_limit']) if draft else params['line_limit'], seed=0)
+    # Kept for callers of the former draft API. Gallery and export must agree:
+    # reducing the pin/line budgets here hid facial features in every thumbnail.
+    kwargs = dict(pin_count=240, line_count=params['line_limit'], seed=0)
     if params['algorithm'] == 'features':
         kwargs['density_scale'] = params['density']
     else:
