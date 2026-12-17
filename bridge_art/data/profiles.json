@@ -1,0 +1,20 @@
+{
+  "x1c": {
+    "label": "Bambu Lab X1 Carbon",
+    "filename": "x1c-hanger.gcode",
+    "sha256": "6eb8075f2a0612325b4de09085b0cb783f6b4ec3fb24a383dcd83a4499a2170b",
+    "hanger": true
+  },
+  "p1s": {
+    "label": "Bambu Lab P1S",
+    "filename": "p1s-hanger.gcode",
+    "sha256": "8167239269a6fd57addde6ef54c64c9a1fd070babd8c1b12b5a309246c2eec2a",
+    "hanger": true
+  },
+  "p1p": {
+    "label": "Bambu Lab P1P",
+    "filename": "p1p-hanger.gcode",
+    "sha256": "487904c365a4fc6525813f0d1cbadb18064e45253920d9925f068120171cb9ce",
+    "hanger": true
+  }
+}

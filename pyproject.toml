@@ -11,9 +11,13 @@ dependencies = []
 
 [project.optional-dependencies]
 images = ["numpy>=1.24", "Pillow>=10"]
+web = ["numpy>=1.24", "Pillow>=10", "fastapi>=0.115,<1", "uvicorn>=0.30,<1", "python-multipart>=0.0.18", "httpx>=0.27,<1"]
 
 [project.scripts]
 bridge-art = "bridge_art.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["bridge_art*", "algorithms*"]
+
+[tool.setuptools.package-data]
+bridge_art = ["static/*", "data/*.gcode", "data/*.json", "data/*.stl"]

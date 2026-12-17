@@ -42,16 +42,29 @@ def prepare_target(image, crop=None, silhouette=None):
                                       "percentile_stretch":[2,98],"gray_limits":[float(low),float(high)]}
 
 
-def render(pins, edges, path, diameter=0.3):
+def render(pins, edges, path, diameter=0.3, hanger=False):
     supersample=4
     scale=6*supersample
-    size=960*supersample
+    size=(1040 if hanger else 960)*supersample
     canvas=Image.new("RGB",(size,size),"#f6f4ef")
     draw=ImageDraw.Draw(canvas)
     center=size/2
+    if hanger:
+        # Actual single top eyelet, same dimensions as the sliced mesh.
+        cy=center-77.5*scale
+        r=5.5*scale
+        draw.ellipse((center-r,cy-r,center+r,cy+r),fill="#102c47")
+        # Concave junction fillets, radius2mm. Follow the same rounded union
+        # outline as the source mesh using a small polygon sampled offline.
+        import json
+        outline=json.loads((Path(__file__).with_name("data")/"hanger-outline.json").read_text())
+        draw.polygon([(center+x*scale,center-y*scale) for x,y in outline],fill="#102c47")
     outer,inner=450*supersample,420*supersample
     draw.ellipse((center-outer,center-outer,center+outer,center+outer),fill="#102c47")
     draw.ellipse((center-inner,center-inner,center+inner,center+inner),fill="white")
+    if hanger:
+        r=2.5*scale
+        draw.ellipse((center-r,cy-r,center+r,cy+r),fill="#f6f4ef")
     for a,b in edges:
         p,q=pins[a],pins[b]
         draw.line((center+p[0]*inner,center+p[1]*inner,center+q[0]*inner,center+q[1]*inner),fill="#111111",width=max(1,round(diameter*scale)))

@@ -146,7 +146,7 @@ class GcodeTests(unittest.TestCase):
 
     def test_reject_wrong_printer_nozzle_material_geometry(self):
         base = sliced_ring()
-        bad = [base.replace("Bambu Lab X1 Carbon","Bambu Lab P1S"),
+        bad = [base.replace("Bambu Lab X1 Carbon","Bambu Lab A1"),
                base.replace("nozzle_diameter = 0.4","nozzle_diameter = 0.6"),
                base.replace("filament_type = PLA","filament_type = PETG"),
                sliced_ring(replace(Settings(),center_x=120)),
@@ -155,6 +155,16 @@ class GcodeTests(unittest.TestCase):
         for text in bad:
             with self.assertRaises(ValueError):
                 combine(text,Settings(),"spans-flat")
+
+    def test_p1_models_use_the_same_geometry_validation(self):
+        for printer in ("Bambu Lab P1S", "Bambu Lab P1P"):
+            with self.subTest(printer=printer):
+                base = sliced_ring().replace("Bambu Lab X1 Carbon", printer)
+                code, report = combine(base, Settings(), "spans-flat")
+                self.assertIn("M104 S0", code)
+                self.assertEqual(report["gcode_ring_center_mm"], [128, 128])
+                with self.assertRaises(ValueError):
+                    combine(base.replace("nozzle_diameter = 0.4", "nozzle_diameter = 0.6"), Settings(), "spans-flat")
 
     def test_reject_unsafe_modes_shutdown_and_heater_boundary(self):
         for inserted in ("G91", "G28", "G92 Z0", "G2 X200 Y128 I1 J2", "M104 S0", "M84"):

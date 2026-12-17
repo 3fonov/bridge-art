@@ -7,3 +7,5 @@ experiments/
 prints/
 .DS_Store
 *.log
+output/playwright/
+.playwright-cli/

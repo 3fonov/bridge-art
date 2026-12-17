@@ -62,7 +62,7 @@ Change one parameter at a time. Image conversion is the next milestone.</p></htm
 
 def build(args):
     plan = json.loads(args.plan.read_text())
-    if not isinstance(plan, dict) or plan.get("schema") not in (1,2) or plan.get("printer") != "Bambu Lab X1 Carbon" or plan.get("nozzle_mm") != 0.4 or plan.get("material") != "PLA":
+    if not isinstance(plan, dict) or plan.get("schema") not in (1,2) or plan.get("printer") not in ("Bambu Lab X1 Carbon", "Bambu Lab P1S", "Bambu Lab P1P") or plan.get("nozzle_mm") != 0.4 or plan.get("material") != "PLA":
         raise ValueError("Unsupported plan schema or printer configuration")
     s = Settings(**plan["settings"])
     base = load_base(args.base)

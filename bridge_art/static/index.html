@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Bridge Art — портрет из нитей</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="/" aria-label="Bridge Art — главная"><span class="brand-mark" aria-hidden="true">◌</span> BRIDGE ART</a><span class="local-tag"><i></i> Локальная мастерская</span></header>
+<main>
+<section class="intro"><p class="eyebrow">ФОТО → НИТИ → 3D-ПЕЧАТЬ</p><h1>Портрет, сотканный<br>на 3D-принтере.</h1><p class="lede">Выберите кадр, настройте рисунок и получите файл для печати.<br class="desktop-break"> Каждая линия в превью — настоящая нить в G-code.</p></section>
+<div class="workspace">
+<form id="settings" class="panel controls">
+<section class="step"><div class="step-heading"><span class="step-number">01</span><h2>Выберите фотографию</h2></div>
+<label class="upload" id="upload-zone" for="photo"><span class="upload-icon" aria-hidden="true">↥</span><strong id="upload-title">Загрузить фото</strong><span>или перетащить сюда · JPEG, PNG, WebP</span><span class="upload-limit">До 10 МБ · фото остаётся на вашем компьютере</span><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Загрузить фотографию"></label>
+<div id="crop-editor" hidden><div class="crop-wrap"><canvas id="crop-canvas" width="560" height="560" aria-label="Круговой кадр фотографии. Для перемещения используйте ползунки ниже."></canvas><span class="crop-hint">Перетаскивайте фото внутри круга</span></div>
+<div class="slider-row"><label for="zoom">Масштаб</label><output id="zoom-value" for="zoom">1.0×</output></div><input id="zoom" type="range" min="1" max="4" step="0.01" value="1">
+<div class="position-controls"><label for="crop-x">По горизонтали<input id="crop-x" type="range" min="-100" max="100" step="1" value="0"></label><label for="crop-y">По вертикали<input id="crop-y" type="range" min="-100" max="100" step="1" value="0"></label></div>
+<button class="text-button" id="reset-crop" type="button">По центру</button></div>
+</section>
+<section class="step"><div class="step-heading"><span class="step-number">02</span><h2>Настройте рисунок</h2></div>
+<label class="field-label" for="algorithm">Характер рисунка</label><select id="algorithm" name="algorithm"><option value="features">Контуры и детали</option><option value="tonal">Тональный портрет</option></select><p class="field-help" id="algorithm-help">Подчёркивает черты лица. Светлая плотность по умолчанию.</p>
+<div class="slider-row"><label for="contrast">Контраст</label><output id="contrast-value" for="contrast">1.00×</output></div><input id="contrast" type="range" min="0.5" max="2" step="0.05" value="1"><div class="range-captions"><span>Мягче</span><span>Выразительнее</span></div>
+<div class="slider-row spaced"><label for="density">Плотность нитей</label><output id="density-value" for="density">55%</output></div><input id="density" type="range" min="0.3" max="1" step="0.05" value="0.55"><div class="range-captions"><span>Воздушнее</span><span>Темнее</span></div><p class="field-help">Меняет количество и расположение нитей. Подача пластика остаётся проверенной.</p>
+<details class="advanced"><summary>Лимит нитей</summary><div class="slider-row"><label for="line-limit">Максимум</label><output id="line-limit-value" for="line-limit">260</output></div><input id="line-limit" type="range" min="100" max="800" step="10" value="260"><p class="field-help">Алгоритм может остановиться раньше, если новые нити ухудшают рисунок.</p></details>
+<details class="advanced print-settings"><summary>Принтер и параметры нитей</summary>
+<label class="field-label" for="printer">Модель принтера</label><select id="printer" name="printer"><option value="x1c">Bambu Lab X1 Carbon · 0,4 мм</option><option value="p1s">Bambu Lab P1S · 0,4 мм</option><option value="p1p">Bambu Lab P1P · 0,4 мм</option></select>
+<p class="field-help" id="printer-help">Старт v4 проверен на X1 Carbon. Основа PLA из OrcaSlicer.</p>
+<div class="print-field-grid"><label for="bridge-speed">Скорость нитей, мм/с<input id="bridge-speed" name="bridge_speed" type="number" min="5" max="80" step="1" value="25" required></label><label for="bridge-temperature">Температура нитей, °C<input id="bridge-temperature" name="bridge_temperature" type="number" min="190" max="230" step="1" value="220" required></label><label for="retract">Ретракт, мм<input id="retract" name="retract" type="number" min="0" max="1.5" step="0.05" value="0.4" required></label></div><p class="field-help">Температура относится к нитям. Основание использует настройки PLA сохранённого профиля. Изменённые параметры требуют проверки печатью.</p>
+</details>
+</section>
+<div class="submit-area"><button class="primary" id="calculate" type="submit" disabled><span>Рассчитать рисунок</span><span aria-hidden="true">↗</span></button><p id="setup-hint">Начните с фотографии</p></div>
+</form>
+<section class="panel output-panel" aria-labelledby="preview-heading"><div class="preview-heading"><div><p class="eyebrow">ВАШ БУДУЩИЙ ОТПЕЧАТОК</p><h2 id="preview-heading">Превью нитей</h2></div><span class="dimension-tag">Ø150 мм</span></div>
+<div id="empty-state" class="empty-state"><div class="empty-ring" aria-hidden="true"><span>150</span><small>мм</small></div><h3>Всё начинается с кадра</h3><p>Загрузите фото и запустите расчёт.<br>Здесь появится рисунок из непрозрачных нитей Ø0,30 мм.</p></div>
+<div id="busy-state" class="busy-state" hidden><div class="spinner" aria-hidden="true"></div><h3 id="busy-title">Рассчитываем рисунок</h3><p>Подбираем настоящие хорды и готовим файл печати.<br>Это может занять несколько секунд.</p></div>
+<div id="error-state" class="error-state" hidden role="alert"><span aria-hidden="true">!</span><h3>Не удалось завершить расчёт</h3><p id="error-message"></p><button type="button" class="secondary" id="retry">Попробовать снова</button></div>
+<div id="result-state" hidden><div class="view-tabs" role="group" aria-label="Вид превью"><button type="button" id="show-threads" class="active" aria-pressed="true">Нити</button><button type="button" id="show-target" aria-pressed="false">Подготовленное фото</button></div><div class="preview-image-wrap"><img id="result-image" alt="Рассчитанный портрет из непрозрачных нитей физической толщины" width="960" height="960"></div><p id="stale-notice" class="stale-notice" hidden>Настройки изменились. Пересчитайте рисунок перед скачиванием.</p><div class="stats"><div><strong id="stat-strands">—</strong><span>нитей</span></div><div><strong id="stat-layers">—</strong><span>уровней нитей</span></div><div><strong id="stat-height">—</strong><span>общая высота</span></div><div><strong id="stat-time">—</strong><span>примерное время*</span></div></div><div class="download-area"><a id="download" class="primary download" download="bridge-art.gcode"><span>Скачать G-code</span><span aria-hidden="true">↓</span></a><p><span id="download-description">Готовый файл для microSD · Bambu Lab X1 Carbon</span></p></div><p class="estimate-note" id="time-note">* Оценка слайсера для основания + время движения нитей. Фактическое время может отличаться.</p><details class="result-details"><summary>Как читать превью</summary><p>Показаны фактические хорды непрозрачными линиями Ø0,30 мм. Пересечения не становятся темнее. Провисание, сварные утолщения и поведение пластика не моделируются.</p><p>Кольцо Ø150 / Ø140 мм, основание 1,5 мм. Полная высота включает уровни нитей, сплошные пояса и крышку 1 мм. Одно верхнее ушко с отверстием Ø5 мм и скруглённым сопряжением служит для подвеса.</p><div class="artifact-links"><a id="plan-link" download>План нитей · JSON</a><a id="report-link" download>Отчёт · JSON</a></div></details></div>
+<p class="status-line" id="status-line" role="status" aria-live="polite"></p>
+<div class="profile-strip"><span class="profile-icon" aria-hidden="true">▧</span><div><strong id="profile-title">Профиль X1 Carbon</strong><p id="profile-description">Сопло 0,4 мм · PLA · нити 220 °C</p></div><span class="profile-lock" aria-hidden="true">✓</span></div>
+</section>
+</div>
+<details class="print-notes"><summary>Что проверено на принтере</summary><p>Старт нити v4 и тональный портрет подтверждены физической печатью. Светлый вариант features v5, распределение по уровням, сплошные пояса, верхняя крышка и ушко проверены программно; физическая печать этого сочетания ещё не подтверждена.</p><p>Приложение формирует G-code на основе сохранённого профиля OrcaSlicer. Скачайте файл и перенесите на microSD. Профили P1S и P1P проверяются программно и ещё не подтверждены физической печатью. Отправка команд принтеру здесь не выполняется.</p></details>
+<footer>BRIDGE ART <span>Локальный инструмент · Фото не отправляются во внешние сервисы</span></footer>
+</main>
+</body></html>

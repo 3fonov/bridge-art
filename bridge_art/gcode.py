@@ -92,8 +92,8 @@ def split_base(text: str, s: Settings):
         if not match:
             raise ValueError(f"Missing slicer metadata: {key}")
         return match[1].strip('"')
-    if metadata("printer_model") != "Bambu Lab X1 Carbon":
-        raise ValueError("Only the agreed Bambu Lab X1 Carbon profile is supported")
+    if metadata("printer_model") not in ("Bambu Lab X1 Carbon", "Bambu Lab P1S", "Bambu Lab P1P"):
+        raise ValueError("Only the Bambu X1 Carbon, P1S and P1P profiles are supported")
     if metadata("nozzle_diameter") != "0.4":
         raise ValueError("Use a single 0.4 mm nozzle profile")
     if any(value.strip().strip('"') != "PLA" for value in metadata("filament_type").split(";")):
@@ -154,7 +154,20 @@ def split_base(text: str, s: Settings):
                         t = max(0, min(1, -(a[0]*dx+a[1]*dy)/length2)) if length2 else 0
                         nearest = math.hypot(a[0]+t*dx, a[1]+t*dy)
                         farthest = max(math.hypot(*a), math.hypot(*b))
-                        if nearest < s.radius - 0.75 or farthest > s.diameter/2 + 0.75:
+                        # The optional top eyelet has a 5 mm hole at Y+77.5,
+                        # outer radius5.5 and a2mm rounded junction. Sample every
+                        # 0.25mm to check the exact bounded extra region.
+                        def allowed(point):
+                            x,y=point
+                            radial=math.hypot(x,y)
+                            if s.radius-.75 <= radial <= s.diameter/2+.75:
+                                return True
+                            return (s.hanger and radial>=s.radius-.75
+                                    and abs(x)<=8 and s.diameter/2-2<=y<=83.75
+                                    and math.hypot(x,y-77.5)>=1.75)
+                        samples=max(1,math.ceil(math.dist(a,b)/.25)) if s.hanger else 1
+                        valid=all(allowed((a[0]+dx*j/samples,a[1]+dy*j/samples)) for j in range(samples+1)) if s.hanger else (nearest>=s.radius-.75 and farthest<=s.diameter/2+.75)
+                        if not valid:
                             raise ValueError("Base contains extrusion outside the expected ring; check centering, brim, supports and objects")
                     if abs(old[2]-now[2]) > 0.01:
                         raise ValueError("Base must use planar layers (disable spiral vase)")
@@ -171,7 +184,8 @@ def split_base(text: str, s: Settings):
         raise ValueError(f"Expected a {s.height:g} mm tall sliced ring; observed {max_z:g} mm")
     for index, center in ((0, s.center_x), (1, s.center_y)):
         values = [point[index] for point in deposited]
-        if abs(min(values) - (center-s.diameter/2)) > 0.9 or abs(max(values)-(center+s.diameter/2)) > 0.9:
+        expected_max = center + (83 if s.hanger and index==1 else s.diameter/2)
+        if abs(min(values) - (center-s.diameter/2)) > 0.9 or abs(max(values)-expected_max) > 0.9:
             raise ValueError("Base ring diameter or centre does not match the plan")
     if not state.absolute_xyz:
         raise ValueError("Insertion requires absolute XYZ mode")

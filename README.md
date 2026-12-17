@@ -1,5 +1,26 @@
 # Bridge Art
 
+## Веб-интерфейс
+
+Локальное приложение: фото → круговой кадр → контраст и плотность → реальные
+непрозрачные нити → полный G-code для microSD. Доступны X1 Carbon, P1S и P1P,
+сопло 0,4 мм, PLA. У каждой модели собственная основа OrcaSlicer.
+Основание включает одно верхнее ушко с отверстием 5 мм и скруглённым переходом.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[web]'
+.venv/bin/python -m bridge_art.web --port 8765
+```
+
+Откройте [http://127.0.0.1:8765](http://127.0.0.1:8765).
+Сервер работает на вашем компьютере; фото не отправляются во внешние сервисы.
+Подробности: [настройки, ограничения и воспроизводимость](docs/web.md).
+
+Проверенные старт v4 и tonal на X1C имеют физическое подтверждение.
+Новые профили P1, ушко и конструкция v5 с поясами/крышкой проверены в ПО;
+их физическая проверка ещё предстоит.
+
 Experimental command-line generator for an open-centre, bridge-line artwork:
 **150 mm outside diameter, 5 mm radial border, 140 mm opening**.
 New experiments use a **1.5 mm base ring**; the original plans retain 3 mm.

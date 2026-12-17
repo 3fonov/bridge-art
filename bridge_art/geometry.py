@@ -25,8 +25,11 @@ class Settings:
     retract: float = 0.8
     travel_speed: float = 100.0
     clearance: float = 2.0
+    hanger: bool = False
 
     def validate(self):
+        if type(self.hanger) is not bool:
+            raise ValueError("hanger must be boolean")
         for key, value in asdict(self).items():
             if not isinstance(value, (int, float)) or not math.isfinite(value):
                 raise ValueError(f"{key} must be a finite number")
@@ -41,6 +44,11 @@ class Settings:
         for key, (low, high) in limits.items():
             if not low <= getattr(self, key) <= high:
                 raise ValueError(f"{key} must be in [{low}, {high}]")
+        if self.hanger:
+            if self.diameter != 150 or self.border != 5:
+                raise ValueError("Eyelet geometry requires the 150/140 mm ring")
+            if self.center_y + 83 > 251:
+                raise ValueError("Eyelet must fit the bed with a 5 mm margin")
         if self.border >= self.diameter / 2:
             raise ValueError("Ring must have an opening")
         for center in (self.center_x, self.center_y):
@@ -55,6 +63,17 @@ class Settings:
 def ring_stl(path: Path, s: Settings, segments=360):
     """Closed annulus with outward normals, centred at the STL origin."""
     s.validate()
+    if s.hanger:
+        # The same audited mesh used by the trusted sliced bases. Scale only Z.
+        data=bytearray((Path(__file__).with_name("data")/"ring-hanger.stl").read_bytes())
+        count=struct.unpack_from("<I",data,80)[0]
+        for index in range(count):
+            for offset in (20,32,44):
+                position=84+index*50+offset
+                z=struct.unpack_from("<f",data,position)[0]
+                struct.pack_into("<f",data,position,z*s.height/1.5)
+        path.write_bytes(data)
+        return
     triangles = []
     for i in range(segments):
         a, b = 2 * math.pi * i / segments, 2 * math.pi * ((i + 1) % segments) / segments
