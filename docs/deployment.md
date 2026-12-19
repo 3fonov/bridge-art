@@ -18,6 +18,10 @@
 В GitHub Actions заданы секреты `DOKKU_SSH_PRIVATE_KEY` (отдельный ключ
 публикации) и `DOKKU_KNOWN_HOSTS` (проверенный ключ SSH-сервера).
 Приватный ключ не входит в репозиторий; SSH проверяет ключ сервера строго.
+На сервере ключ ограничен принудительной командой `/usr/local/bin/bridge-art-deploy`:
+разрешён только `git-receive-pack` для `bridge-art`, административные команды
+и доступ к другим приложениям запрещены. При замене ключа нужно сохранить
+это ограничение в `/home/dokku/.ssh/authorized_keys`.
 Интеграция использует [git-развёртывание Dokku](https://dokku.com/docs/deployment/methods/git/).
 
 ## Конфигурация сервера
@@ -40,6 +44,8 @@ ssh services-2 dokku resource:limit --memory 1536m --cpu 1 bridge-art
 
 Сертификат выпускается плагином Dokku Let's Encrypt после первого запуска.
 Отдельное ежедневное задание cron обновляет сертификат только `bridge-art`.
+Файл задания: `/etc/cron.d/bridge-art-letsencrypt`, журнал:
+`/var/log/bridge-art-letsencrypt.log`.
 
 ## Проверка и диагностика
 
