@@ -18,8 +18,9 @@ python3 -m venv .venv
 ```
 
 Откройте [http://127.0.0.1:8765](http://127.0.0.1:8765).
-При локальном запуске сервер работает на вашем компьютере. На публичном сайте
-фото отправляются на сервер Bridge Art для расчёта.
+Фото, подбор всех 25 вариантов, превью и сборка G-code обрабатываются в браузере
+пользователя. Сервер отдаёт только файлы приложения и основы принтеров; фото и
+рассчитанные нити на него не отправляются.
 Подробности: [настройки, ограничения и воспроизводимость](docs/web.md).
 
 Проверенные старт v4 и tonal на X1C имеют физическое подтверждение.
@@ -151,5 +152,8 @@ thumbnails remain ring-only; timed M73 progress updates are removed.
 python3 -m unittest discover -s tests -v
 ```
 
+Python/JavaScript interoperability tests also require Node.js 20+.
+Browser performance checks are described in [docs/browser-performance.md](docs/browser-performance.md).
+
 Next milestones: test v2 attachment/locking and portrait fidelity → refine image
-controls → public website. P1 compatibility follows X1C calibration.
+controls. P1 compatibility follows X1C calibration.

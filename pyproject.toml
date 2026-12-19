@@ -20,4 +20,4 @@ bridge-art = "bridge_art.cli:main"
 include = ["bridge_art*", "algorithms*"]
 
 [tool.setuptools.package-data]
-bridge_art = ["static/*", "data/*.gcode", "data/*.json", "data/*.stl"]
+bridge_art = ["static/*", "static/vendor/pyodide/*", "data/*.gcode", "data/*.json", "data/*.stl"]

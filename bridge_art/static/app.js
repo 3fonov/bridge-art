@@ -2,7 +2,6 @@
 const $ = (id) => document.getElementById(id);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let source = null,
-  sourceFile = null,
   sourceURL = null,
   variants = [],
   selected = null,
@@ -28,7 +27,7 @@ const headings = {
   variants: [
     "02 / ВЫБОР РИСУНКА",
     "Какой вам ближе?",
-    "Выберите рисунок — подготовим точное превью для печати.",
+    "Выберите рисунок для печати.",
   ],
   solving: [
     "03 / РАСЧЁТ НИТЕЙ",
@@ -151,7 +150,6 @@ async function loadFile(file) {
     thumbnailURLs.forEach((url) => URL.revokeObjectURL(url));
     thumbnailURLs = [];
     source = image;
-    sourceFile = file;
     sourceURL = url;
     result = null;
     variants = [];
@@ -274,34 +272,50 @@ async function request(url, options = {}) {
     );
   return data;
 }
-async function jobUntilDone(job, onProgress) {
-  const deadline = Date.now() + 10 * 60 * 1000;
-  while (!["done", "error"].includes(job.status)) {
-    if (Date.now() > deadline)
-      throw new Error(
-        "Расчёт не завершился за 10 минут. Проверьте приложение и повторите попытку.",
-      );
-    onProgress(job.stage || "Ожидаем расчёта");
-    await pause(500);
-    job = await request(`/api/jobs/${encodeURIComponent(job.id)}`);
-  }
-  if (job.status === "error")
-    throw new Error(
-      job.error || "Не удалось рассчитать нити. Выберите другой вариант.",
+let exportWorker = null;
+function exportLocal(parameters, onProgress) {
+  return new Promise((resolve, reject) => {
+    exportWorker ??= new Worker("/export-worker.js", { type: "module" });
+    const timeout = setTimeout(
+      () =>
+        fail(
+          new Error(
+            "Генератор GCode не ответил вовремя. Повторите скачивание.",
+          ),
+        ),
+      120000,
     );
-  return job;
-}
-function imageForm(preset = {}) {
-  const frame = crop(),
-    body = new FormData();
-  body.append("image", sourceFile);
-  Object.entries({
-    crop_x: frame.x,
-    crop_y: frame.y,
-    crop_size: frame.size,
-    ...preset,
-  }).forEach(([key, value]) => body.append(key, value));
-  return body;
+    function fail(error) {
+      clearTimeout(timeout);
+      exportWorker.terminate();
+      exportWorker = null;
+      reject(error);
+    }
+    exportWorker.onmessage = ({ data }) => {
+      if (data.type === "progress") onProgress(data.stage);
+      else if (data.type === "done") {
+        clearTimeout(timeout);
+        resolve(data);
+      } else if (data.type === "error") fail(new Error(data.message));
+    };
+    exportWorker.onerror = () =>
+      fail(
+        new Error(
+          "Не удалось запустить генератор GCode. Повторите скачивание.",
+        ),
+      );
+    const preset = Object.fromEntries(
+      ["algorithm", "brightness", "contrast", "density", "line_limit"].map(
+        (key) => [key, selected[key]],
+      ),
+    );
+    exportWorker.postMessage({
+      pins: selected.pins,
+      edges: selected.edges,
+      metrics: selected.metrics,
+      parameters: { ...preset, ...parameters },
+    });
+  });
 }
 function animateRingFrom(rect) {
   if (!rect || reducedMotion.matches) return;
@@ -423,37 +437,30 @@ function renderVariants() {
     ...Array.from({ length: 25 }, (_, i) => variantCard(variants[i], i)),
   );
 }
-async function revealVariants(job) {
-  for (const preset of job.result?.variants || []) {
-    if (variants[preset.id]) continue;
-    const response = await fetch(preset.preview, {
-      signal: AbortSignal.timeout(60000),
-    });
-    if (!response.ok)
-      throw new Error("Не удалось загрузить эскиз. Повторите генерацию.");
-    const url = URL.createObjectURL(await response.blob());
-    thumbnailURLs.push(url);
-    const ready = { ...preset, preview: url };
-    const card = variantCard(ready, preset.id);
-    await card.querySelector("img").decode();
-    variants[preset.id] = ready;
-    const old = $("variants-grid").querySelector(
-      `[data-variant-id="${preset.id}"]`,
+async function revealVariant(preset, preview) {
+  const url = URL.createObjectURL(preview);
+  thumbnailURLs.push(url);
+  const ready = { ...preset, preview: url };
+  const card = variantCard(ready, preset.id);
+  await card.querySelector("img").decode();
+  variants[preset.id] = ready;
+  const old = $("variants-grid").querySelector(
+    `[data-variant-id="${preset.id}"]`,
+  );
+  card.classList.add("is-revealing");
+  old.replaceWith(card);
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => card.classList.remove("is-revealing")),
+  );
+  if (document.body.dataset.step === "variants")
+    status(
+      `Готово ${variants.filter(Boolean).length} из 25. Можно выбрать рисунок.`,
     );
-    card.classList.add("is-revealing");
-    old.replaceWith(card);
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => card.classList.remove("is-revealing")),
-    );
-    if (document.body.dataset.step === "variants")
-      status(
-        `Готово ${variants.filter(Boolean).length} из 25. Можно выбрать рисунок.`,
-      );
-  }
 }
 async function makeVariants() {
   if (busy || generatingVariants || !source) return;
   generatingVariants = true;
+  delete document.body.dataset.galleryMs;
   $("generate").disabled = true;
   $("zoom").disabled = true;
   $("edit-crop").disabled = true;
@@ -482,25 +489,59 @@ async function makeVariants() {
     );
   }
   try {
-    let job = await request("/api/variants", {
-      method: "POST",
-      body: imageForm(),
+    const started = performance.now();
+    const frame = crop();
+    const bitmap = await createImageBitmap(
+      source,
+      frame.x,
+      frame.y,
+      frame.size,
+      frame.size,
+      { resizeWidth: 192, resizeHeight: 192, resizeQuality: "high" },
+    );
+    await new Promise((resolve, reject) => {
+      const worker = new Worker("/solver-worker.js", { type: "module" });
+      // Serialize image decoding so completion includes every displayed thumbnail.
+      let pending = Promise.resolve();
+      const timeout = setTimeout(
+        () =>
+          fail(
+            new Error("Расчёт занял слишком много времени. Повторите попытку."),
+          ),
+        10 * 60 * 1000,
+      );
+      function finish() {
+        clearTimeout(timeout);
+        worker.terminate();
+      }
+      function fail(error) {
+        finish();
+        reject(error);
+      }
+      worker.onerror = () =>
+        fail(
+          new Error(
+            "Не удалось запустить расчёт. Обновите страницу и повторите попытку.",
+          ),
+        );
+      worker.onmessage = ({ data }) => {
+        if (data.type === "variant") {
+          pending = pending.then(() =>
+            revealVariant(data.variant, data.preview),
+          );
+          pending.catch(fail);
+        } else if (data.type === "error") fail(new Error(data.message));
+        else if (data.type === "done")
+          pending.then(() => {
+            document.body.dataset.galleryMs = String(
+              Math.round(performance.now() - started),
+            );
+            finish();
+            resolve();
+          }, fail);
+      };
+      worker.postMessage({ bitmap }, [bitmap]);
     });
-    const deadline = Date.now() + 10 * 60 * 1000;
-    while (true) {
-      await revealVariants(job);
-      if (job.status === "error")
-        throw new Error(
-          job.error || "Не удалось завершить эскизы. Повторите генерацию.",
-        );
-      if (job.status === "done") break;
-      if (Date.now() > deadline)
-        throw new Error(
-          "Расчёт не завершился за 10 минут. Повторите генерацию.",
-        );
-      await pause(200);
-      job = await request(`/api/jobs/${encodeURIComponent(job.id)}`);
-    }
     if (document.body.dataset.step === "variants")
       status("Все 25 эскизов готовы. Выберите рисунок.");
   } catch (error) {
@@ -528,23 +569,20 @@ async function chooseVariant(preset, rect) {
     canvas
       .getContext("2d")
       .drawImage(sketch, 0, 0, canvas.width, canvas.height);
-    setStep("solving");
-    animateRingFrom(rect);
-    status("");
-    $("busy-title").textContent = "Уточняем рисунок";
-    $("busy-detail").textContent = "Рассчитываем нити для печати";
-    const fields = Object.fromEntries(
-      ["algorithm", "brightness", "contrast", "density", "line_limit"].map(
-        (key) => [key, preset[key]],
-      ),
-    );
-    result = await jobUntilDone(
-      await request("/api/jobs", { method: "POST", body: imageForm(fields) }),
-      (stage) => ($("busy-detail").textContent = stage),
-    );
-    $("result-image").src = result.files.preview;
+    if (!preset.edges.length)
+      throw new Error(
+        "Изображение слишком светлое: полезных нитей нет. Измените кадр или выберите другой вариант.",
+      );
+    result = {
+      id: String(preset.id).padStart(2, "0"),
+      files: { preview: preset.preview },
+      result: { strands: preset.edges.length },
+    };
+    $("result-image").src = preset.preview;
     await $("result-image").decode();
     setStep("result");
+    animateRingFrom(rect);
+    status("");
     $("open-download").focus({ preventScroll: true });
   } catch (error) {
     setStep("variants");
@@ -573,8 +611,7 @@ const dialog = $("download-dialog");
 $("open-download").addEventListener("click", () => {
   if (!result) return;
   $("dialog-preview").src = result.files.preview;
-  $("export-stats").textContent =
-    `${result.result.strands} нитей · ${result.result.layers} уровней`;
+  $("export-stats").textContent = `${result.result.strands} нитей`;
   if (!exporting) {
     $("print-settings").hidden = false;
     $("download-followup").hidden = true;
@@ -630,23 +667,14 @@ async function download() {
     "Собираем GCode. Скачивание начнётся автоматически — это окно можно оставить открытым.";
   const started = Date.now();
   try {
-    const job = await jobUntilDone(
-      await request(`/api/jobs/${result.id}/exports`, {
-        method: "POST",
-        body: new FormData($("print-settings")),
-      }),
-      (stage) => {
-        $("download-state").textContent =
-          stage + ". Скачивание начнётся автоматически.";
-      },
-    );
-    const response = await fetch(job.files.gcode, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(60000),
+    const parameters = Object.fromEntries(new FormData($("print-settings")));
+    for (const key of ["bridge_speed", "bridge_temperature", "retract"])
+      parameters[key] = Number(parameters[key]);
+    const job = await exportLocal(parameters, (stage) => {
+      $("download-state").textContent =
+        stage + ". Скачивание начнётся автоматически.";
     });
-    if (!response.ok)
-      throw new Error("Не удалось получить файл. Повторите скачивание.");
-    const blob = await response.blob();
+    const blob = new Blob([job.code], { type: "text/plain;charset=utf-8" });
     // Leave the follow-up visible briefly before triggering the requested delayed download.
     await pause(Math.max(0, 2400 - (Date.now() - started)));
     releaseDownload();
