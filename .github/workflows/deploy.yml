@@ -1,0 +1,61 @@
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bridge-art-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[web]'
+      - run: python -m unittest discover -s tests -v
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://bridge-art.trifonov.studio
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Configure deployment SSH key
+        env:
+          DEPLOY_KEY: ${{ secrets.DOKKU_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DOKKU_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/dokku
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/dokku ~/.ssh/known_hosts
+      - name: Push to Dokku
+        env:
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/dokku -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes
+        run: git push ssh://dokku@151.248.116.96/bridge-art HEAD:refs/heads/main
+      - name: Check published API
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 \
+            https://bridge-art.trifonov.studio/api/config \
+            | python -c 'import json, sys; assert json.load(sys.stdin)["base_ready"]'
+      - name: Remove deployment SSH key
+        if: always()
+        run: rm -f ~/.ssh/dokku

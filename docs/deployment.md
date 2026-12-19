@@ -1,0 +1,58 @@
+# Публикация
+
+- Сайт: https://bridge-art.trifonov.studio
+- Репозиторий: https://github.com/3fonov/bridge-art
+- Сервер: SSH `services-2`, `151.248.116.96`.
+- Dokku: приложение `bridge-art`, ветка `main`, Dockerfile, порт контейнера 8000.
+
+## Автопубликация
+
+`.github/workflows/deploy.yml` запускается после каждого push в `main`:
+устанавливает Python 3.12 и зависимости, выполняет весь набор unittest,
+затем отправляет проверенный коммит в
+`ssh://dokku@151.248.116.96/bridge-art` через git. Dokku собирает Dockerfile
+и проверяет `/api/config` перед переключением трафика. Последний шаг Actions
+проверяет опубликованный API по HTTPS. Для pull request запускаются только тесты.
+Ручной повтор доступен через workflow_dispatch на `main`.
+
+В GitHub Actions заданы секреты `DOKKU_SSH_PRIVATE_KEY` (отдельный ключ
+публикации) и `DOKKU_KNOWN_HOSTS` (проверенный ключ SSH-сервера).
+Приватный ключ не входит в репозиторий; SSH проверяет ключ сервера строго.
+Интеграция использует [git-развёртывание Dokku](https://dokku.com/docs/deployment/methods/git/).
+
+## Конфигурация сервера
+
+```sh
+ssh services-2 dokku apps:create bridge-art
+ssh services-2 dokku domains:set bridge-art bridge-art.trifonov.studio
+ssh services-2 dokku builder:set bridge-art selected dockerfile
+ssh services-2 dokku git:set bridge-art deploy-branch main
+ssh services-2 dokku config:set --no-restart bridge-art BRIDGE_ART_ALLOWED_HOSTS=bridge-art.trifonov.studio
+ssh services-2 dokku nginx:set bridge-art client-max-body-size 11m
+ssh services-2 dokku resource:limit --memory 1536m --cpu 1 bridge-art
+```
+
+Один контейнер и один Uvicorn worker обязательны: задания, очередь и результаты
+хранятся в памяти процесса и временном каталоге контейнера. Перезапуск или новая
+публикация удаляют текущие результаты; постоянное хранилище и база не нужны.
+Максимум восемь заданий, одновременно выполняется одно. Лимиты фото — 10 МиБ
+и 20 млн пикселей. Контейнер работает от непривилегированного пользователя.
+
+Сертификат выпускается плагином Dokku Let's Encrypt после первого запуска.
+Отдельное ежедневное задание cron обновляет сертификат только `bridge-art`.
+
+## Проверка и диагностика
+
+```sh
+curl --fail https://bridge-art.trifonov.studio/api/config
+ssh services-2 dokku ps:report bridge-art
+ssh services-2 dokku logs bridge-art --num 100
+ssh services-2 dokku letsencrypt:report bridge-art
+```
+
+Для ручной публикации проверенного локального `main` администратором:
+
+```sh
+git remote add dokku ssh://dokku@151.248.116.96/bridge-art
+git push dokku main
+```

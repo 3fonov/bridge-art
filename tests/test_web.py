@@ -52,6 +52,20 @@ class WebTests(unittest.TestCase):
         self.assertFalse((self.app.state.root/job['id']/'source.png').exists())
         self.assertEqual(self.client.get('/api/jobs/'+job['id']+'/print.gcode').status_code,404)
 
+    def test_public_host_requires_configuration_and_same_origin(self):
+        site = 'https://bridge-art.trifonov.studio'
+        self.assertEqual(self.client.get(site+'/api/config').status_code,400)
+        with patch.dict('os.environ',{'BRIDGE_ART_ALLOWED_HOSTS':'bridge-art.trifonov.studio'}):
+            app = create_app()
+        with TestClient(app,base_url=site) as client:
+            self.assertTrue(client.get('/api/config').json()['base_ready'])
+            response = client.post('/api/jobs',headers={'origin':site},
+                                   files={'image':('invalid.png',b'not an image','image/png')})
+            self.assertEqual(response.status_code,422)
+            self.assertEqual(client.get('/api/config',headers={'origin':'https://evil.example'}).status_code,403)
+            self.assertEqual(client.get('https://evil.example/api/config').status_code,400)
+            self.assertEqual(client.get('http://127.0.0.1/api/config').status_code,200)
+
     def test_actual_gcode_pipeline(self):
         image=Path('assets/buddha-original.png').read_bytes()
         response=self.submit({'line_limit':100,'crop_x':70,'crop_y':170,'crop_size':245},image)

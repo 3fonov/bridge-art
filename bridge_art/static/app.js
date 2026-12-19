@@ -19,11 +19,7 @@ let busy = false,
   thumbnailURLs = [];
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const headings = {
-  upload: [
-    "ВАШ КАДР. НОВАЯ ФОРМА.",
-    "Фото становится нитью",
-    "Начните с фотографии. Всё остальное — вокруг неё.",
-  ],
+  upload: ["", "", ""],
   crop: [
     "01 / ФОТОГРАФИЯ",
     "Найдите свой кадр",
@@ -50,6 +46,7 @@ function status(text = "") {
 }
 function setStep(step) {
   document.body.dataset.step = step;
+  $("page-heading").hidden = step === "upload";
   ["eyebrow", "heading", "lede"].forEach(
     (id, i) => ($(id).textContent = headings[step][i]),
   );
@@ -83,9 +80,9 @@ function showError(message, retry, title = "Не удалось завершит
 }
 function friendlyError(error) {
   if (["TimeoutError", "AbortError"].includes(error.name))
-    return "Приложение не ответило вовремя. Проверьте, что локальный сервер запущен, и повторите попытку.";
+    return "Приложение не ответило вовремя. Проверьте подключение к интернету и повторите попытку.";
   return error instanceof TypeError
-    ? "Не удалось связаться с приложением. Проверьте, что локальный сервер запущен, и повторите попытку."
+    ? "Не удалось связаться с приложением. Проверьте подключение к интернету и повторите попытку."
     : error.message;
 }
 function crop() {
@@ -547,12 +544,6 @@ async function chooseVariant(preset, rect) {
     );
     $("result-image").src = result.files.preview;
     await $("result-image").decode();
-    $("stat-strands").textContent = result.result.strands;
-    $("stat-layers").textContent = result.result.layers;
-    $("stat-height").textContent =
-      result.result.total_height_mm.toLocaleString("ru-RU", {
-        maximumFractionDigits: 2,
-      }) + " мм";
     setStep("result");
     $("open-download").focus({ preventScroll: true });
   } catch (error) {

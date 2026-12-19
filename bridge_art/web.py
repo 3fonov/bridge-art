@@ -1,4 +1,4 @@
-"""Bounded, local-only web interface. Run: python -m bridge_art.web."""
+"""Bounded web interface. Local run: python -m bridge_art.web."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -6,6 +6,7 @@ import io
 import json
 import logging
 import math
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -30,13 +31,15 @@ MAX_JOBS = 8
 
 
 class BodyLimit:
-    def __init__(self, app): self.app = app
+    def __init__(self, app, allowed_hosts):
+        self.app = app
+        self.allowed_hosts = allowed_hosts
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http': return await self.app(scope,receive,send)
         headers = dict(scope.get('headers',[]))
-        host = headers.get(b'host', b'').decode().split(':')[0]
-        if host not in ('localhost','127.0.0.1','testserver'):
-            return await JSONResponse({'detail':'Разрешён только локальный доступ.'},400)(scope,receive,send)
+        host = headers.get(b'host', b'').decode().split(':')[0].lower()
+        if host not in self.allowed_hosts:
+            return await JSONResponse({'detail':'Недопустимый адрес сайта.'},400)(scope,receive,send)
         origin = headers.get(b'origin',b'').decode()
         if origin and origin not in ('http://'+headers.get(b'host',b'').decode(), 'https://'+headers.get(b'host',b'').decode()):
             return await JSONResponse({'detail':'Запрос с другого сайта запрещён.'},403)(scope,receive,send)
@@ -66,7 +69,9 @@ def create_app():
             executor.shutdown(wait=True,cancel_futures=True)
             shutil.rmtree(root,ignore_errors=True)
     app = FastAPI(title='Bridge Art',lifespan=lifespan)
-    app.add_middleware(BodyLimit)
+    allowed_hosts = {'localhost','127.0.0.1','testserver'}
+    allowed_hosts.update(host.strip().lower() for host in os.environ.get('BRIDGE_ART_ALLOWED_HOSTS','').split(',') if host.strip())
+    app.add_middleware(BodyLimit,allowed_hosts=allowed_hosts)
     app.state.jobs = jobs
     app.state.root = root
 

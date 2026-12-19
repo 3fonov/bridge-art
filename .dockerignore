@@ -1,0 +1,11 @@
+*
+!Dockerfile
+!pyproject.toml
+!README.md
+!app.json
+!bridge_art/
+!bridge_art/**
+!algorithms/
+!algorithms/**
+**/__pycache__/
+**/*.pyc

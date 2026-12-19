@@ -1,0 +1,15 @@
+{
+  "formation": {"web": {"quantity": 1}},
+  "healthchecks": {
+    "web": [
+      {
+        "type": "startup",
+        "name": "API and bundled printer base",
+        "command": ["python", "-c", "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/config', timeout=5))['base_ready']"],
+        "attempts": 5,
+        "timeout": 10,
+        "wait": 5
+      }
+    ]
+  }
+}

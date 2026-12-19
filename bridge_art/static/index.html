@@ -26,15 +26,12 @@
           <li><span>03</span> Нити</li>
         </ol>
       </nav>
-      <span class="header-note">Фото → нити → 3D-печать</span>
     </header>
     <main>
-      <div class="page-heading">
-        <p class="eyebrow" id="eyebrow">ВАШ КАДР. НОВАЯ ФОРМА.</p>
-        <h1 id="heading">Фото становится нитью</h1>
-        <p class="lede" id="lede">
-          Начните с фотографии. Всё остальное — вокруг неё.
-        </p>
+      <div class="page-heading" id="page-heading" hidden>
+        <p class="eyebrow" id="eyebrow"></p>
+        <h1 id="heading"></h1>
+        <p class="lede" id="lede"></p>
       </div>
       <section id="editor" aria-label="Фотография и рисунок">
         <div class="ring-stage" id="ring-stage">
@@ -68,9 +65,6 @@
               >
             </div>
           </div>
-          <span class="ring-caption" id="ring-caption"
-            >Ø 150 мм <span>·</span> PLA <span>·</span> сопло 0,4 мм</span
-          >
         </div>
         <div id="crop-controls" class="crop-controls" hidden>
           <div class="zoom-control">
@@ -95,11 +89,6 @@
           </button>
         </div>
         <div id="result-controls" class="result-controls" hidden>
-          <div class="stats">
-            <div><strong id="stat-strands">—</strong><span>нитей</span></div>
-            <div><strong id="stat-layers">—</strong><span>уровней</span></div>
-            <div><strong id="stat-height">—</strong><span>высота</span></div>
-          </div>
           <button type="button" id="open-download" class="primary">
             Скачать GCode <span aria-hidden="true">↓</span></button
           ><button type="button" class="text-button" id="back-variants">
@@ -124,7 +113,6 @@
               height="64"
             /><span>Изменить кадр <span aria-hidden="true">↗</span></span>
           </button>
-          <p>25 вариантов <span>·</span> 3 алгоритма</p>
         </div>
         <div id="variants-grid" class="variants-grid"></div>
         <p class="gallery-note">
@@ -148,8 +136,7 @@
       />
     </main>
     <footer>
-      <span>Создавайте из обычного — своё.</span
-      ><span>Фото обрабатывается на этом компьютере</span>
+      <span>Фото обрабатывается на этом компьютере</span>
       <a
         class="privacy-link"
         href="https://trifonov.studio/legal/"
@@ -225,19 +212,6 @@
                   required
               /></label>
             </div>
-            <p class="field-help">
-              Эти настройки относятся к нитям. Основание печатается по
-              сохранённому профилю PLA.
-            </p>
-            <details class="validation-notes">
-              <summary>О профилях печати</summary>
-              <p>
-                Старт v4 и тональный рисунок проверены печатью на X1 Carbon.
-                Профили P1S/P1P, ушко, уровни и изменённые настройки проверены
-                программно; физическая печать этого сочетания ещё не
-                подтверждена.
-              </p>
-            </details>
             <button class="primary" id="download" type="submit">
               Скачать <span aria-hidden="true">↓</span>
             </button>
