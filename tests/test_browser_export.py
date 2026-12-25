@@ -5,6 +5,7 @@ import subprocess
 import unittest
 
 from bridge_art.browser_export import export
+from bridge_art.printing import profiles
 
 
 class BrowserExportTests(unittest.TestCase):
@@ -16,7 +17,7 @@ class BrowserExportTests(unittest.TestCase):
         process = subprocess.run(['node', 'scripts/browser_export_fixture.mjs'],
                                  input=json.dumps(payload), text=True, capture_output=True, check=True)
         wasm = json.loads(process.stdout)
-        for printer in ('x1c', 'p1s', 'p1p'):
+        for printer in profiles():
             with self.subTest(printer=printer):
                 payload['parameters']['printer'] = printer
                 native = json.loads(export(payload))

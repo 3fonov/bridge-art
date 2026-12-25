@@ -1,0 +1,170 @@
+{
+  "type": "machine",
+  "name": "Creality K1 (0.4 nozzle)",
+  "from": "system",
+  "instantiation": "true",
+  "printer_technology": "FFF",
+  "deretraction_speed": [
+    "40"
+  ],
+  "extruder_colour": [
+    "#FCE94F"
+  ],
+  "extruder_offset": [
+    "0x0"
+  ],
+  "gcode_flavor": "klipper",
+  "silent_mode": "0",
+  "support_chamber_temp_control": "0",
+  "support_air_filtration": "0",
+  "machine_max_acceleration_e": [
+    "5000",
+    "5000"
+  ],
+  "machine_max_acceleration_extruding": [
+    "20000",
+    "20000"
+  ],
+  "machine_max_acceleration_retracting": [
+    "5000",
+    "5000"
+  ],
+  "machine_max_acceleration_x": [
+    "20000",
+    "20000"
+  ],
+  "machine_max_acceleration_y": [
+    "20000",
+    "20000"
+  ],
+  "machine_max_acceleration_z": [
+    "500",
+    "500"
+  ],
+  "machine_max_speed_e": [
+    "100",
+    "100"
+  ],
+  "machine_max_speed_x": [
+    "800",
+    "800"
+  ],
+  "machine_max_speed_y": [
+    "800",
+    "800"
+  ],
+  "machine_max_speed_z": [
+    "20",
+    "20"
+  ],
+  "machine_max_jerk_e": [
+    "2.5",
+    "2.5"
+  ],
+  "machine_max_jerk_x": [
+    "12",
+    "12"
+  ],
+  "machine_max_jerk_y": [
+    "12",
+    "12"
+  ],
+  "machine_max_jerk_z": [
+    "2",
+    "2"
+  ],
+  "machine_min_extruding_rate": [
+    "0",
+    "0"
+  ],
+  "machine_min_travel_rate": [
+    "0",
+    "0"
+  ],
+  "max_layer_height": [
+    "0.3"
+  ],
+  "min_layer_height": [
+    "0.08"
+  ],
+  "printable_height": "250",
+  "extruder_clearance_radius": "45",
+  "extruder_clearance_height_to_rod": "45",
+  "extruder_clearance_height_to_lid": "101",
+  "nozzle_diameter": [
+    "0.4"
+  ],
+  "printer_settings_id": "Creality",
+  "printer_variant": "0.4",
+  "retraction_minimum_travel": [
+    "2"
+  ],
+  "retract_before_wipe": [
+    "0%"
+  ],
+  "retract_when_changing_layer": [
+    "1"
+  ],
+  "retraction_length": [
+    "0.6"
+  ],
+  "retract_length_toolchange": [
+    "1"
+  ],
+  "z_hop": [
+    "0.2"
+  ],
+  "retract_restart_extra": [
+    "0"
+  ],
+  "retract_restart_extra_toolchange": [
+    "0"
+  ],
+  "retraction_speed": [
+    "40"
+  ],
+  "single_extruder_multi_material": "1",
+  "change_filament_gcode": "PAUSE",
+  "wipe": [
+    "1"
+  ],
+  "z_hop_types": "Normal Lift",
+  "before_layer_change_gcode": "",
+  "default_print_profile": "0.20mm Standard @Creality K1 (0.4 nozzle)",
+  "machine_start_gcode": "M140 S0\nM104 S0 \nSTART_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]\nG90\nM83\n\nG90\nM83\n\nG90\nM83\n",
+  "machine_end_gcode": "; Bridge Art absolute shutdown\nG90\nM83\nG1 E-1 F1800\nG1 Z{max_layer_z + 10} F600\nG1 X10 Y210.0 F3000\nM106 S0\nM104 S0\nM140 S0\nM84 X Y E\n",
+  "machine_max_acceleration_travel": [
+    "9000",
+    "9000"
+  ],
+  "machine_pause_gcode": "PAUSE",
+  "default_filament_profile": [
+    "Creality HF Generic PLA"
+  ],
+  "bed_exclude_area": [
+    "0x0"
+  ],
+  "layer_change_gcode": "G92 E0",
+  "scan_first_layer": "0",
+  "nozzle_type": "brass",
+  "auxiliary_fan": "1",
+  "setting_id": "GM001",
+  "printer_model": "Creality K1",
+  "printable_area": [
+    "0x0",
+    "220x0",
+    "220x220",
+    "0x220"
+  ],
+  "support_multi_bed_types": "1",
+  "wipe_distance": [
+    "2"
+  ],
+  "manual_filament_change": "1",
+  "thumbnails": [
+    "100x100",
+    "320x320"
+  ],
+  "use_relative_e_distances": "1",
+  "timelapse_gcode": ""
+}

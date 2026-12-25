@@ -23,19 +23,15 @@ for (const name of [
     "/home/pyodide/bridge_art/" + name,
     readFileSync(new URL(name, root)),
   );
-for (const name of [
-  "profiles.json",
-  "x1c-hanger.gcode",
-  "p1s-hanger.gcode",
-  "p1p-hanger.gcode",
-])
+const profiles = JSON.parse(readFileSync(new URL("data/profiles.json", root), "utf8"));
+for (const name of ["profiles.json", ...Object.values(profiles).map(p => p.filename)])
   python.FS.writeFile(
     "/home/pyodide/bridge_art/data/" + name,
     readFileSync(new URL("data/" + name, root)),
   );
 const payload = JSON.parse(readFileSync(0, "utf8"));
 const output = {};
-for (const printer of ["x1c", "p1s", "p1p"]) {
+for (const printer of Object.keys(profiles)) {
   payload.parameters.printer = printer;
   python.globals.set("payload_json", JSON.stringify(payload));
   output[printer] = JSON.parse(

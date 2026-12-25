@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, replace
 import math
+import json
 from pathlib import Path
 import re
 import zipfile
@@ -20,6 +21,9 @@ def command(line):
         return "", {}
     if any(c in code for c in "{}[]*"):
         raise ValueError("Unresolved slicer expressions or checksummed G-code are unsupported")
+    macro = code.split()[0].upper()
+    if macro in ('START_PRINT', 'SET_GCODE_VARIABLE', 'SET_VELOCITY_LIMIT', 'BED_MESH_CALIBRATE', 'SET_PRESSURE_ADVANCE'):
+        return macro, {}
     match = re.match(r"([GMT]\d+(?:\.\d+)?)\b", code, re.I)
     if not match:
         raise ValueError(f"Unsupported command syntax: {code[:80]}")
@@ -92,8 +96,14 @@ def split_base(text: str, s: Settings):
         if not match:
             raise ValueError(f"Missing slicer metadata: {key}")
         return match[1].strip('"')
-    if metadata("printer_model") not in ("Bambu Lab X1 Carbon", "Bambu Lab P1S", "Bambu Lab P1P"):
-        raise ValueError("Only the Bambu X1 Carbon, P1S and P1P profiles are supported")
+    registry = json.loads((Path(__file__).with_name('data')/'profiles.json').read_text())
+    profile = next((p for p in registry.values() if p.get('model', p['label']) == metadata("printer_model")), None)
+    if profile is None:
+        raise ValueError("Unsupported printer profile")
+    s = replace(s, bed_width=profile.get('bed_width',256), bed_depth=profile.get('bed_depth',256),
+                max_z=profile.get('max_z',250), fan_channel=profile.get('fan_channel',1),
+                auxiliary_fan=profile.get('auxiliary_fan',True))
+    s.validate()
     if metadata("nozzle_diameter") != "0.4":
         raise ValueError("Use a single 0.4 mm nozzle profile")
     if any(value.strip().strip('"') != "PLA" for value in metadata("filament_type").split(";")):
@@ -174,7 +184,7 @@ def split_base(text: str, s: Settings):
                     deposited.extend(points)
                     max_z = max(max_z, now[2])
         if in_body:
-            if cmd in ("G10", "G11", "G20", "G28", "G29", "G53", "G54", "G55", "G56", "G57", "G58", "G59", "M620", "M621") or cmd.startswith("T"):
+            if cmd in ("START_PRINT", "SET_GCODE_VARIABLE", "BED_MESH_CALIBRATE", "G10", "G11", "G20", "G28", "G29", "G53", "G54", "G55", "G56", "G57", "G58", "G59", "M620", "M621") or cmd.startswith("T"):
                 raise ValueError(f"Unsupported {cmd} in ring body; use one filament and no smooth timelapse")
             if cmd in ("M104", "M109", "M140", "M190") and words.get("S") == 0:
                 raise ValueError("Insertion marker is after heater shutdown")
@@ -190,12 +200,17 @@ def split_base(text: str, s: Settings):
     if not state.absolute_xyz:
         raise ValueError("Insertion requires absolute XYZ mode")
     if not state.relative_e:
-        raise ValueError("Use Bambu's relative extrusion mode (M83)")
+        raise ValueError("Use relative extrusion mode (M83)")
     if state.debt > 2:
         raise ValueError("Unexpected retraction at insertion; expected at most 2 mm")
-    if not (0 <= state.x <= 256 and 0 <= state.y <= 256 and 0 <= state.z <= s.height+5):
+    if not (0 <= state.x <= s.bed_width and 0 <= state.y <= s.bed_depth and 0 <= state.z <= s.height+5):
         raise ValueError("Unexpected insertion position")
     return prefix, suffix, state, s
+
+
+def cooling(s, speed):
+    commands = [f"M106 P{s.fan_channel} S{speed}" if s.fan_channel >= 0 else f"M106 S{speed}"]
+    return commands + (["M106 P2 S0"] if s.auxiliary_fan else [])
 
 
 def strand_block(s: Settings, pattern: str, state: State):
@@ -208,7 +223,7 @@ def strand_block(s: Settings, pattern: str, state: State):
     if state.debt != s.retract:
         result.append(f"G1 E{state.debt-s.retract:.5f} F1800")
     result += [f"G1 X{paths[0][0][0]:.3f} Y{paths[0][0][1]:.3f} F{s.travel_speed*60:.0f}",
-               f"M109 S{s.temperature}", f"M106 P1 S{s.fan}", "M106 P2 S0"]
+               f"M109 S{s.temperature}"] + cooling(s, s.fan)
     filament_mm = 0.0
     motion_seconds = 0.0
     current = (paths[0][0][0], paths[0][0][1], clearance_z)
@@ -246,7 +261,7 @@ def strand_block(s: Settings, pattern: str, state: State):
     }
 
 
-def patch_shutdown(lines, floor):
+def patch_shutdown(lines, floor, max_z=250):
     """Never let suffix descend below strand clearance, even in later park moves."""
     result, changes = [], 0
     for line in lines:
@@ -256,8 +271,8 @@ def patch_shutdown(lines, floor):
         if cmd in ("G2", "G3"):
             raise ValueError("Arcs in shutdown are unsupported")
         if cmd in ("G0", "G1") and "Z" in words:
-            if words["Z"] > 250:
-                raise ValueError("Shutdown Z exceeds supported X1C range")
+            if words["Z"] > max_z:
+                raise ValueError("Shutdown Z exceeds printer range")
             if words["Z"] < floor:
                 code, separator, comment = line.partition(";")
                 code = re.sub(r"\bZ[-+]?(?:\d+(?:\.\d*)?|\.\d+)", f"Z{floor:.3f}", code, count=1, flags=re.I)
@@ -274,7 +289,7 @@ def combine(text: str, s: Settings, pattern: str):
     prefix, suffix, state, machine_settings = split_base(text, s)
     block, report = strand_block(machine_settings, pattern, state)
     report["gcode_ring_center_mm"] = [machine_settings.center_x, machine_settings.center_y]
-    suffix, changes = patch_shutdown(suffix, report["clearance_z_mm"])
+    suffix, changes = patch_shutdown(suffix, report["clearance_z_mm"], machine_settings.max_z)
     report["shutdown_z_moves_adjusted"] = changes
     # Firmware's old time estimates omit the custom paths; suppress progress updates.
     output = [line for line in prefix+block+suffix if not re.match(r"\s*M73(?:\s|$)", line)]

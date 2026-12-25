@@ -92,13 +92,14 @@ class HangerMeshTests(unittest.TestCase):
         from bridge_art.web_pipeline import profiles, trusted_base
         settings=Settings(height=1.5,temperature=220,retract=.4,hanger=True)
         pins=[[math.cos(i*math.pi/12),math.sin(i*math.pi/12)] for i in range(24)]
-        self.assertEqual(set(profiles()), {'x1c','p1s','p1p'})
+        self.assertEqual(len(profiles()), 10)
         for key, profile in profiles().items():
             with self.subTest(printer=key):
                 base=trusted_base(key)
+                settings=Settings(height=1.5,temperature=220,retract=.4,hanger=True, center_x=profile.get('center_x',128),center_y=profile.get('center_y',128),bed_width=profile.get('bed_width',256),bed_depth=profile.get('bed_depth',256))
                 self.assertIn('; printer_model = '+profile['label'],base)
                 code,report=combine_image(base,settings,pins,[[0,12]],solid_rim_between_layers=True,top_cover_mm=1)
-                self.assertEqual(report['gcode_ring_center_mm'],[128,126])
+                self.assertEqual(report['gcode_ring_center_mm'],[profile.get('center_x',128),profile.get('center_y',128)-(2 if key in ('x1c','p1s','p1p') else 0)])
                 self.assertEqual(report['max_print_z_mm'],2.8)
                 self.assertEqual(len(report['top_cover_layers']),5)
                 for line in code.split(END)[1].splitlines():

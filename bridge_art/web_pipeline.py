@@ -85,7 +85,7 @@ def generate(image: Path, out: Path, params: dict, progress=lambda stage: None):
     printer = params.get('printer','x1c')
     profile = profiles()[printer]
     geometry = {'hanger': True} if profile.get('hanger',False) else {}
-    s = Settings(height=1.5, temperature=params.get('bridge_temperature',220), retract=params.get('retract',.4), speed=params.get('bridge_speed',25), **geometry)
+    s = Settings(center_x=profile.get('center_x',128), center_y=profile.get('center_y',128), bed_width=profile.get('bed_width',256), bed_depth=profile.get('bed_depth',256), height=1.5, temperature=params.get('bridge_temperature',220), retract=params.get('retract',.4), speed=params.get('bridge_speed',25), **geometry)
     plan = dict(schema=2, printer=profile['label'], nozzle_mm=.4, material='PLA',
                 variant=params['algorithm'], settings=asdict(s), pins=pins, edges=edges,
                 batch_size=80, layer_counts=counts, preprocessing=processing,

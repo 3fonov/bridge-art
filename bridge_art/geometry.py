@@ -26,6 +26,11 @@ class Settings:
     travel_speed: float = 100.0
     clearance: float = 2.0
     hanger: bool = False
+    bed_width: float = 256.0
+    bed_depth: float = 256.0
+    max_z: float = 250.0
+    fan_channel: int = 1
+    auxiliary_fan: bool = True
 
     def validate(self):
         if type(self.hanger) is not bool:
@@ -44,16 +49,20 @@ class Settings:
         for key, (low, high) in limits.items():
             if not low <= getattr(self, key) <= high:
                 raise ValueError(f"{key} must be in [{low}, {high}]")
+        if self.fan_channel not in (-1, 1) or type(self.auxiliary_fan) is not bool:
+            raise ValueError("Unsupported cooling configuration")
+        if not (160 <= self.bed_width <= 500 and 160 <= self.bed_depth <= 500 and 100 <= self.max_z <= 500):
+            raise ValueError("Unsupported build volume")
         if self.hanger:
             if self.diameter != 150 or self.border != 5:
                 raise ValueError("Eyelet geometry requires the 150/140 mm ring")
-            if self.center_y + 83 > 251:
+            if self.center_y + 83 > self.bed_depth-5:
                 raise ValueError("Eyelet must fit the bed with a 5 mm margin")
         if self.border >= self.diameter / 2:
             raise ValueError("Ring must have an opening")
-        for center in (self.center_x, self.center_y):
-            if not self.diameter / 2 + 5 <= center <= 251 - self.diameter / 2:
-                raise ValueError("Ring must fit X1C bed with a 5 mm margin")
+        for center, size in ((self.center_x, self.bed_width), (self.center_y, self.bed_depth)):
+            if not self.diameter / 2 + 5 <= center <= size-5 - self.diameter / 2:
+                raise ValueError("Ring must fit printer bed with a 5 mm margin")
 
     @property
     def radius(self):

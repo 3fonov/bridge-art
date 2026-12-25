@@ -146,7 +146,7 @@ class GcodeTests(unittest.TestCase):
 
     def test_reject_wrong_printer_nozzle_material_geometry(self):
         base = sliced_ring()
-        bad = [base.replace("Bambu Lab X1 Carbon","Bambu Lab A1"),
+        bad = [base.replace("Bambu Lab X1 Carbon","Unknown printer"),
                base.replace("nozzle_diameter = 0.4","nozzle_diameter = 0.6"),
                base.replace("filament_type = PLA","filament_type = PETG"),
                sliced_ring(replace(Settings(),center_x=120)),

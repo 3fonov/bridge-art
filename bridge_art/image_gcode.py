@@ -5,7 +5,7 @@ import re
 from collections import Counter
 
 from .geometry import Settings
-from .gcode import BEGIN, END, split_base, patch_shutdown
+from .gcode import BEGIN, END, split_base, patch_shutdown, cooling
 
 
 def chord_path(s, first, last, z):
@@ -126,8 +126,8 @@ def image_block(s, pins, edges, state, batch_size=200, initial_flow_ratio=1.0, i
     rim_top=s.height+batches*2*s.layer_height
     max_print_z = max(max_anchor_z+max(s.ramp_height, s.layer_height),rim_top+top_cover_mm)
     clear_z = round(max(max_print_z+s.clearance, state.z), 3)
-    if clear_z>250:
-        raise ValueError("Generated print exceeds the supported X1C Z range")
+    if clear_z>s.max_z:
+        raise ValueError("Generated print exceeds printer Z range")
     lines = [BEGIN, "; profile = risers-with-rim-locks-v2", "M400", "G90", "M83",
              "M220 S100", "M221 S100", "M204 S500", f"G1 Z{clear_z:.3f} F900"]
     if start_flow_ratio>1 or start_speed_ratio<1:
@@ -203,13 +203,13 @@ def image_block(s, pins, edges, state, batch_size=200, initial_flow_ratio=1.0, i
         retract(s.retract)
         lines += [f"G1 Z{clear_z:.3f} F900",
                   f"G1 X{primer[0][0]:.3f} Y{primer[0][1]:.3f} F{s.travel_speed*60:.0f}",
-                  f"M109 S{s.temperature}", "M106 P1 S0", "M106 P2 S0"]
+                  f"M109 S{s.temperature}"] + cooling(s, 0)
         current = (primer[0][0],primer[0][1],clear_z)
         lines.append(f"; RIM_PRIME batch={batch+1} length_mm=12")
         travel(primer[0])
         for point in primer[1:]:
             extrusion(point,rim_area*1.1,8)
-        lines.append(f"M106 P1 S{s.fan}")
+        lines.append(cooling(s, s.fan)[0])
         for number, (a,b) in enumerate(group,printed+1):
             path = chord_path(s,pins[a],pins[b],z)
             lines.append(f"; STRAND {number} batch={batch+1}")
@@ -267,6 +267,6 @@ def combine_image(text, s, pins, edges, batch_size=200, initial_flow_ratio=1.0, 
     block,report = image_block(machine,pins,edges,state,batch_size,initial_flow_ratio,initial_length_mm,
                               start_flow_ratio,start_speed_ratio,start_length_mm,start_transition_mm,
                               layer_counts,max_starts_per_pin,max_contacts_per_pin,solid_rim_between_layers,top_cover_mm)
-    suffix,changes = patch_shutdown(suffix,report["clearance_z_mm"])
+    suffix,changes = patch_shutdown(suffix,report["clearance_z_mm"],machine.max_z)
     report.update({"shutdown_z_moves_adjusted":changes,"gcode_ring_center_mm":[machine.center_x,machine.center_y]})
     return "\n".join(line for line in prefix+block+suffix if not re.match(r"\s*M73(?:\s|$)",line))+"\n",report

@@ -711,8 +711,12 @@ $("retry-download").addEventListener("click", download);
 window.addEventListener("pagehide", releaseDownload);
 request("/api/config")
   .then((config) => {
-    for (const option of $("printer").options)
-      option.disabled = !config.printers?.[option.value];
+    $("printer").replaceChildren(...Object.entries(config.printers || {}).map(([id, profile]) => {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = profile.label;
+      return option;
+    }));
     if (!config.base_ready)
       status("Не найдена основа GCode. Проверьте установку приложения.");
   })

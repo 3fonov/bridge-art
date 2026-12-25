@@ -1,0 +1,169 @@
+{
+  "type": "machine",
+  "name": "Creality Ender-3 V3 SE 0.4 nozzle",
+  "from": "system",
+  "instantiation": "true",
+  "printer_technology": "FFF",
+  "deretraction_speed": [
+    "30"
+  ],
+  "extruder_colour": [
+    "#FCE94F"
+  ],
+  "extruder_offset": [
+    "0x0"
+  ],
+  "gcode_flavor": "marlin2",
+  "silent_mode": "0",
+  "support_chamber_temp_control": "0",
+  "support_air_filtration": "0",
+  "machine_max_acceleration_e": [
+    "5000",
+    "5000"
+  ],
+  "machine_max_acceleration_extruding": [
+    "2500",
+    "2500"
+  ],
+  "machine_max_acceleration_retracting": [
+    "500",
+    "500"
+  ],
+  "machine_max_acceleration_x": [
+    "2500",
+    "2500"
+  ],
+  "machine_max_acceleration_y": [
+    "2500",
+    "2500"
+  ],
+  "machine_max_acceleration_z": [
+    "500",
+    "500"
+  ],
+  "machine_max_speed_e": [
+    "40",
+    "40"
+  ],
+  "machine_max_speed_x": [
+    "250",
+    "250"
+  ],
+  "machine_max_speed_y": [
+    "250",
+    "250"
+  ],
+  "machine_max_speed_z": [
+    "5",
+    "5"
+  ],
+  "machine_max_jerk_e": [
+    "5",
+    "5"
+  ],
+  "machine_max_jerk_x": [
+    "10",
+    "10"
+  ],
+  "machine_max_jerk_y": [
+    "10",
+    "10"
+  ],
+  "machine_max_jerk_z": [
+    "0.4",
+    "0.4"
+  ],
+  "machine_min_extruding_rate": [
+    "0",
+    "0"
+  ],
+  "machine_min_travel_rate": [
+    "0",
+    "0"
+  ],
+  "max_layer_height": [
+    "0.32"
+  ],
+  "min_layer_height": [
+    "0.08"
+  ],
+  "printable_height": "250",
+  "extruder_clearance_radius": "90",
+  "extruder_clearance_height_to_rod": "47",
+  "extruder_clearance_height_to_lid": "34",
+  "nozzle_diameter": [
+    "0.4"
+  ],
+  "printer_settings_id": "Creality",
+  "printer_variant": "0.4",
+  "retraction_minimum_travel": [
+    "2"
+  ],
+  "retract_before_wipe": [
+    "70%"
+  ],
+  "retract_when_changing_layer": [
+    "1"
+  ],
+  "retraction_length": [
+    "1.2"
+  ],
+  "retract_length_toolchange": [
+    "1"
+  ],
+  "z_hop": [
+    "0.4"
+  ],
+  "retract_restart_extra": [
+    "0"
+  ],
+  "retract_restart_extra_toolchange": [
+    "0"
+  ],
+  "retraction_speed": [
+    "40"
+  ],
+  "single_extruder_multi_material": "1",
+  "change_filament_gcode": "M600",
+  "wipe": [
+    "1"
+  ],
+  "z_hop_types": [
+    "Spiral Lift"
+  ],
+  "before_layer_change_gcode": "",
+  "default_print_profile": "0.20mm Standard @Creality Ender3V3SE 0.4",
+  "machine_start_gcode": "G90\nM82\nG90\nM82\nG90\nM82\nM220 S100 ;Reset Feedrate \nM221 S100 ;Reset Flowrate \n \nM104 S[nozzle_temperature_initial_layer] ;Set final nozzle temp \nM190 S[bed_temperature_initial_layer_single] ;Set and wait for bed temp to stabilize \nG28 ;Home \nG92 E0 ;Reset Extruder \nG1 Z2.0 F3000 ;Move Z Axis up \nG1 X-2.1 Y20 Z0.28 F5000.0 ;Move to start position \nM109 S[nozzle_temperature_initial_layer] ;Wait for nozzle temp to stabilize \nG1 X-2.1 Y145.0 Z0.28 F1500.0 E15 ;Draw the first line \nG1 X-2.4 Y145.0 Z0.28 F5000.0 ;Move to side a little \nG1 X-2.4 Y20 Z0.28 F1500.0 E30 ;Draw the second line \nG92 E0  ;Reset Extruder \nG1 E-1.0000 F1800 ;Retract a bit \nG1 Z2.0 F3000 ;Move Z Axis up \nG1 E0.0000 F1800\nG90\nM83\n\nG90\nM83\n\nG90\nM83\n",
+  "machine_end_gcode": "; Bridge Art absolute shutdown\nG90\nM83\nG1 E-1 F1800\nG1 Z{max_layer_z + 10} F600\nG1 X10 Y210.0 F3000\nM106 S0\nM104 S0\nM140 S0\nM84 X Y E\n",
+  "machine_max_acceleration_travel": [
+    "2500",
+    "2500"
+  ],
+  "machine_pause_gcode": "M25",
+  "default_filament_profile": [
+    "Creality Generic PLA @Ender-3V3-all"
+  ],
+  "bed_exclude_area": [
+    "0x0"
+  ],
+  "layer_change_gcode": "G92 E0",
+  "scan_first_layer": "0",
+  "nozzle_type": "brass",
+  "auxiliary_fan": "0",
+  "setting_id": "GM001",
+  "printer_model": "Creality Ender-3 V3 SE",
+  "printer_structure": "i3",
+  "extruder_clearance_max_radius": "90",
+  "machine_load_filament_time": "11",
+  "printable_area": [
+    "0x0",
+    "220x0",
+    "220x220",
+    "0x220"
+  ],
+  "manual_filament_change": "1",
+  "disable_m73": "1",
+  "thumbnails": [],
+  "use_relative_e_distances": "1",
+  "timelapse_gcode": ""
+}
