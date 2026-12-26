@@ -40,7 +40,7 @@
               ><span class="upload-icon" aria-hidden="true">↥</span
               ><strong>Загрузить фотографию</strong
               ><span>или перетащите её в кольцо</span
-              ><small>JPEG, PNG, WebP · до 10 МБ</small></label
+              ><small>JPEG, PNG, WebP, AVIF · до 10 МБ</small></label
             >
             <canvas
               id="crop-canvas"
@@ -103,7 +103,7 @@
           </details>
         </div>
       </section>
-      <section id="variants-section" hidden aria-label="25 вариантов обработки">
+      <section id="variants-section" hidden aria-label="Варианты обработки">
         <div class="gallery-toolbar">
           <button class="frame-button" type="button" id="edit-crop">
             <img
@@ -112,6 +112,14 @@
               width="64"
               height="64"
             /><span>Изменить кадр <span aria-hidden="true">↗</span></span>
+          </button>
+          <button
+            type="button"
+            id="distance"
+            aria-pressed="false"
+            aria-controls="variants-grid"
+          >
+            Вид издалека
           </button>
         </div>
         <div id="variants-grid" class="variants-grid"></div>
@@ -131,7 +139,7 @@
         id="photo"
         class="visually-hidden"
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/jpeg,image/png,image/webp,image/avif"
         aria-label="Выбрать фотографию"
       />
     </main>

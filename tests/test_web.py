@@ -26,6 +26,7 @@ class WebTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             compile(response.text, filename, 'exec')
         for filename in ('solver-worker.js', 'export-worker.js', 'solver.js', 'render.js',
+                         'comparison.js', 'portrait-methods.js', 'blur-fit.js',
                          'vendor/pyodide/pyodide.mjs', 'vendor/pyodide/python_stdlib.zip'):
             response = self.client.get('/' + filename)
             self.assertEqual(response.status_code, 200, filename)

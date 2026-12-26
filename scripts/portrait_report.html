@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bridge Art · Сравнение портретов</title>
+<style>
+*{box-sizing:border-box}
+body{max-width:1280px;margin:auto;padding:28px 3vw 60px;color:#163a5f;font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}
+h1{font-size:clamp(28px,4vw,48px);letter-spacing:-.04em;margin:8px 0}
+p{margin:6px 0 16px;max-width:850px}
+a{color:inherit;text-underline-offset:3px}
+nav{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;position:sticky;top:0;z-index:1;background:#f1f5f9;padding:14px;border-radius:8px}
+select{font:inherit;color:inherit;padding:5px;border:1px solid #c1ccda;border-radius:6px;background:white}
+section{display:grid;grid-template-columns:21% repeat(4,1fr);align-items:center;gap:12px;padding:20px 0;border-bottom:1px solid #d5dee6}
+article{text-align:center;min-width:0}
+img{display:block;width:100%;margin:auto}
+.crop{width:88%;border-radius:100%;margin-bottom:10px}
+h2{font-size:20px;line-height:1.2;margin:6px 0}
+small,summary{font-size:13px;color:#516983}
+summary{cursor:pointer}
+b{color:#08694c;font-size:23px}
+header b{font-size:36px}
+details div{font-size:14px;margin:6px 0}
+body.far section:not(:first-child) img{filter:blur(1.7px)}
+@media(max-width:850px){section{grid-template-columns:1fr 1fr}header{grid-column:1/-1}header b{font-size:24px}nav{position:static}h2{display:inline;margin-right:10px}header small{display:block}body{font-size:14px}}
+</style>
+<h1>Портреты из нитей</h1>
+<p>Четыре кадра, восемь методов. Лицо занимает 90% диаметра. Для каждого рисунка доступны до 800 нитей Ø0,30 мм и 240 точек по краю окна Ø140 мм.</p>
+<p>Из 100 баллов 45 дают черты лица, 30 — контуры, 25 — светотень. Методы расположены по среднему баллу. Нажмите на рисунок, чтобы рассмотреть линии в SVG.</p>
+<nav>
+<label>Сравнить по <select id="metric"><option value="score">общему баллу</option><option value="features">чертам лица</option><option value="contours">контурам</option><option value="tone">светотени</option></select></label>
+<label><input type="checkbox" id="far"> Слегка размыть нити</label>
+<a href="all.jpg">Весь лист</a><a href="results.json">Данные</a>
+</nav>
+<main></main>
+<script>
+const titles = /*TITLES*/;
+const ranked = /*ROWS*/;
+const num = n=>n.toFixed(1).replace('.',',');
+const main = document.querySelector("main");
+const metric = document.querySelector("#metric");
+function show(){
+  const key = metric.value;
+  const avg = g=>g.reduce((s,r)=>s+r[key],0)/g.length;
+  main.innerHTML = '<section><header><h2>Исходные кадры</h2><small>Нажмите на фото, чтобы открыть цель в оттенках серого.</small></header>'+
+    Object.entries(titles).map(([id,title])=>`<article><a href="${id}/target.png"><img class="crop" src="${id}/crop.png" alt="${title}"></a>${title}</article>`).join('')+'</section>';
+  for(const g of [...ranked].sort((a,b)=>avg(b)-avg(a))){
+    const items=g.map(r=>{
+      const path=r.image+'/'+r.method;
+      return `<article><a href="${path}/preview.svg"><img src="${path}/preview.png" alt="${titles[r.image]} · ${r.title}"></a><b>${num(r[key])}</b><br>
+      <small>${r.lines} нитей · ${num(r.metres)} м</small>
+      <details><summary>Подробнее</summary><div>Глаза слева и справа<br>${r.regions.slice(0,2).map(num).join(' и ')}<br>Нос ${num(r.regions[2])} · Рот ${num(r.regions[3])}<br>Уровней — ${r.layers}</div>
+      <a href="${path}/plan.json">План нитей</a></details></article>`;
+    }).join('');
+    main.insertAdjacentHTML('beforeend',`<section><header><small>${g[0].group} метод</small><h2>${g[0].title}</h2><b>${num(avg(g))}</b> / 100</header>${items}</section>`);
+  }
+}
+metric.onchange=show;
+document.querySelector("#far").onchange=e=>document.body.classList.toggle("far",e.target.checked);
+show();
+</script>
+</html>

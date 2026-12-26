@@ -1,5 +1,22 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+const compare = query.get("compare") === "1";
+const legacy = query.get("legacy") === "1";
+const toneGallery = !compare && !legacy;
+const variantCount = compare ? 10 : legacy ? 25 : 3;
+const sketchCount = toneGallery ? "3 эскиза" : `${variantCount} эскизов`;
+if (compare) $("variants-grid").classList.add("comparison");
+if (toneGallery) $("variants-grid").classList.add("tones");
+$("distance").addEventListener("click", () => {
+  const active = $("variants-grid").classList.toggle("distant");
+  $("distance").setAttribute("aria-pressed", String(active));
+});
+const plurals = new Intl.PluralRules("ru");
+function strandCount(n) {
+  const word = { one: "нить", few: "нити" }[plurals.select(n)] || "нитей";
+  return `${n} ${word}`;
+}
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let source = null,
   sourceURL = null,
@@ -113,9 +130,11 @@ function drawCrop() {
 }
 async function loadFile(file) {
   if (!file || busy || exporting || generatingVariants) return;
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+  if (
+    !["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)
+  ) {
     showError(
-      "Выберите фотографию в формате JPEG, PNG или WebP.",
+      "Выберите фотографию в формате JPEG, PNG, WebP или AVIF.",
       () => $("photo").click(),
       "Не удалось открыть фотографию",
     );
@@ -305,9 +324,18 @@ function exportLocal(parameters, onProgress) {
         ),
       );
     const preset = Object.fromEntries(
-      ["algorithm", "brightness", "contrast", "density", "line_limit"].map(
-        (key) => [key, selected[key]],
-      ),
+      [
+        "algorithm",
+        "brightness",
+        "contrast",
+        "density",
+        "line_limit",
+        "style",
+        "gamma",
+        "detail",
+      ]
+        .filter((key) => key in selected)
+        .map((key) => [key, selected[key]]),
     );
     exportWorker.postMessage({
       pins: selected.pins,
@@ -396,6 +424,11 @@ function animateLoadingThreads() {
   threadAnimationFrame = requestAnimationFrame(draw);
 }
 function variantCard(preset, index) {
+  const caption = preset
+    ? toneGallery
+      ? strandCount(preset.edges.length)
+      : preset.tone
+    : "Нить за нитью";
   const button = document.createElement("button");
   button.type = "button";
   button.className = preset ? "variant" : "variant is-loading";
@@ -408,7 +441,7 @@ function variantCard(preset, index) {
   button.setAttribute(
     "aria-label",
     preset
-      ? `${preset.title}. ${preset.tone}. Вариант ${index + 1}. Рассчитать нити`
+      ? `${preset.title}. ${caption}. Вариант ${index + 1}. Выбрать рисунок`
       : `Эскиз ${index + 1} готовится`,
   );
   const wrap = document.createElement("span");
@@ -417,11 +450,16 @@ function variantCard(preset, index) {
   image.src = preset ? preset.preview : $("frame-image").src;
   image.alt = "";
   wrap.append(image);
+  if (preset) {
+    const distant = image.cloneNode();
+    distant.className = "distance-preview";
+    wrap.append(distant);
+  }
   if (!preset) wrap.append(loadingThread());
   const title = document.createElement("strong");
   title.textContent = preset ? preset.title : "Готовим эскиз";
   const tone = document.createElement("small");
-  tone.textContent = preset ? preset.tone : "Нить за нитью";
+  tone.textContent = caption;
   const number = document.createElement("span");
   number.className = "variant-number";
   number.textContent = String(index + 1).padStart(2, "0");
@@ -434,7 +472,9 @@ function variantCard(preset, index) {
 }
 function renderVariants() {
   $("variants-grid").replaceChildren(
-    ...Array.from({ length: 25 }, (_, i) => variantCard(variants[i], i)),
+    ...Array.from({ length: variantCount }, (_, i) =>
+      variantCard(variants[i], i),
+    ),
   );
 }
 async function revealVariant(preset, preview) {
@@ -454,7 +494,7 @@ async function revealVariant(preset, preview) {
   );
   if (document.body.dataset.step === "variants")
     status(
-      `Готово ${variants.filter(Boolean).length} из 25. Можно выбрать рисунок.`,
+      `Готово ${variants.filter(Boolean).length} из ${variantCount}. Можно выбрать рисунок.`,
     );
 }
 async function makeVariants() {
@@ -474,7 +514,7 @@ async function makeVariants() {
   setStep("variants");
   $("variants-grid").setAttribute("aria-busy", "true");
   animateLoadingThreads();
-  status("Рисуем 25 эскизов. Они будут появляться по мере готовности.");
+  status(`Рисуем ${sketchCount}. Они будут появляться по мере готовности.`);
   if (!reducedMotion.matches) {
     const frame = $("frame-image"),
       dest = frame.getBoundingClientRect();
@@ -499,51 +539,61 @@ async function makeVariants() {
       frame.size,
       { resizeWidth: 192, resizeHeight: 192, resizeQuality: "high" },
     );
-    await new Promise((resolve, reject) => {
-      const worker = new Worker("/solver-worker.js", { type: "module" });
-      // Serialize image decoding so completion includes every displayed thumbnail.
-      let pending = Promise.resolve();
-      const timeout = setTimeout(
-        () =>
-          fail(
-            new Error("Расчёт занял слишком много времени. Повторите попытку."),
-          ),
-        10 * 60 * 1000,
-      );
-      function finish() {
-        clearTimeout(timeout);
-        worker.terminate();
-      }
-      function fail(error) {
-        finish();
-        reject(error);
-      }
-      worker.onerror = () =>
-        fail(
-          new Error(
-            "Не удалось запустить расчёт. Обновите страницу и повторите попытку.",
-          ),
+    const parallel =
+      toneGallery &&
+      navigator.hardwareConcurrency >= 4 &&
+      (navigator.deviceMemory ?? 4) >= 4;
+    const slots = parallel ? [0, 1, 2] : [null];
+    const workers = [];
+    let timeout;
+    try {
+      await new Promise((resolve, reject) => {
+        let remaining = slots.length;
+        let pending = Promise.resolve();
+        timeout = setTimeout(
+          () =>
+            reject(
+              new Error(
+                "Расчёт занял слишком много времени. Повторите попытку.",
+              ),
+            ),
+          10 * 60 * 1000,
         );
-      worker.onmessage = ({ data }) => {
-        if (data.type === "variant") {
-          pending = pending.then(() =>
-            revealVariant(data.variant, data.preview),
-          );
-          pending.catch(fail);
-        } else if (data.type === "error") fail(new Error(data.message));
-        else if (data.type === "done")
-          pending.then(() => {
-            document.body.dataset.galleryMs = String(
-              Math.round(performance.now() - started),
+        for (const slot of slots) {
+          const worker = new Worker("/solver-worker.js", { type: "module" });
+          workers.push(worker);
+          worker.onerror = () =>
+            reject(
+              new Error(
+                "Не удалось запустить расчёт. Обновите страницу и повторите попытку.",
+              ),
             );
-            finish();
-            resolve();
-          }, fail);
-      };
-      worker.postMessage({ bitmap }, [bitmap]);
-    });
+          worker.onmessage = ({ data }) => {
+            if (data.type === "variant") {
+              pending = pending.then(() =>
+                revealVariant(data.variant, data.preview),
+              );
+              pending.catch(reject);
+            } else if (data.type === "error") reject(new Error(data.message));
+            else if (data.type === "done") {
+              worker.terminate();
+              if (--remaining === 0) resolve(pending);
+            }
+          };
+          // Each worker gets its own copy of the same small crop.
+          worker.postMessage({ bitmap, compare, legacy, slot });
+        }
+      });
+      document.body.dataset.galleryMs = String(
+        Math.round(performance.now() - started),
+      );
+    } finally {
+      clearTimeout(timeout);
+      for (const worker of workers) worker.terminate();
+      bitmap.close();
+    }
     if (document.body.dataset.step === "variants")
-      status("Все 25 эскизов готовы. Выберите рисунок.");
+      status(`Все ${sketchCount} готовы. Выберите рисунок.`);
   } catch (error) {
     if (document.body.dataset.step === "variants")
       showError(friendlyError(error), makeVariants);
@@ -611,7 +661,7 @@ const dialog = $("download-dialog");
 $("open-download").addEventListener("click", () => {
   if (!result) return;
   $("dialog-preview").src = result.files.preview;
-  $("export-stats").textContent = `${result.result.strands} нитей`;
+  $("export-stats").textContent = strandCount(result.result.strands);
   if (!exporting) {
     $("print-settings").hidden = false;
     $("download-followup").hidden = true;
@@ -711,12 +761,14 @@ $("retry-download").addEventListener("click", download);
 window.addEventListener("pagehide", releaseDownload);
 request("/api/config")
   .then((config) => {
-    $("printer").replaceChildren(...Object.entries(config.printers || {}).map(([id, profile]) => {
-      const option = document.createElement("option");
-      option.value = id;
-      option.textContent = profile.label;
-      return option;
-    }));
+    $("printer").replaceChildren(
+      ...Object.entries(config.printers || {}).map(([id, profile]) => {
+        const option = document.createElement("option");
+        option.value = id;
+        option.textContent = profile.label;
+        return option;
+      }),
+    );
     if (!config.base_ready)
       status("Не найдена основа GCode. Проверьте установку приложения.");
   })

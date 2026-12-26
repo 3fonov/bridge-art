@@ -395,6 +395,50 @@ body[data-step="crop"] .ring canvas {
 .frame-button > span > span {
   margin-left: 10px;
 }
+#distance {
+  background: white;
+  border: 1px solid var(--line);
+  padding: 8px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+}
+#distance[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.variants-grid.tones {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(0px, 1vw, 18px);
+}
+.tones .variant {
+  text-align: center;
+  padding: 10px 0;
+}
+.tones .variant strong {
+  font-size: clamp(12px, 2vw, 18px);
+  min-height: 0;
+  margin-top: 0;
+  font-weight: 600;
+}
+.tones .variant small {
+  font-size: clamp(11px, 1.5vw, 14px);
+  font-variant-numeric: tabular-nums;
+}
+.tones .variant-number,
+.variant-image .distance-preview {
+  display: none;
+}
+.distant .variant-image {
+  container-type: inline-size;
+}
+.distant .variant-image .distance-preview {
+  display: block;
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: normal;
+  clip-path: circle(40.38%);
+  filter: blur(1.26cqi);
+}
 .variants-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -743,6 +787,9 @@ select {
   .variants-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px 5px;
+  }
+  .variants-grid.comparison {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .variant {
     padding: 8px 6px;
