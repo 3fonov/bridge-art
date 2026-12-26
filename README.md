@@ -57,8 +57,9 @@ back over 3 mm to the tested v3 profile. The 312-chord image geometry is retaine
 
 Three rendering strategies convert images to chords: tonal, feature-weighted
 and multiscale detail preparation. They share a global subpixel opaque-area
-optimizer with chord replacement. The web gallery uses the same 240-pin,
-up-to-800-chord calculation and physical-width renderer as the selected result.
+optimizer with chord replacement. The current browser gallery fits up to
+800 chords on 360 pins. It progressively draws accepted chords for each of
+three independent fits. The selected chords go directly into print assembly.
 See [v2 workflow and print notes](docs/buddha-v2.md) for the earlier experiments.
 For the supplied Buddha image, open `experiments/buddha-v2/index.html`; it contains
 the comparisons, ready-built G-code and a short priming/locking test.

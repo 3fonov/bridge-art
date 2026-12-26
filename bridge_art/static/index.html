@@ -232,6 +232,15 @@
           >
             <p class="eyebrow">ПРОДОЛЖИМ СОЗДАВАТЬ</p>
             <h2 id="followup-title">Пока готовится файл</h2>
+            <div id="export-progress" hidden>
+              <progress
+                id="export-bar"
+                aria-label="Подготовка GCode"
+                max="100"
+                value="0"
+              ></progress>
+              <span id="export-percent" aria-hidden="true">0%</span>
+            </div>
             <p
               class="dialog-lede"
               id="download-state"

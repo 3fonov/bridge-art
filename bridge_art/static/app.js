@@ -292,6 +292,30 @@ async function request(url, options = {}) {
   return data;
 }
 let exportWorker = null;
+let exportSizes = {};
+function discardExporter() {
+  exportWorker?.terminate();
+  exportWorker = null;
+}
+function prepareExport() {
+  if (exporting || !$("printer").value) return;
+  try {
+    exportWorker ??= new Worker("/export-worker.js", { type: "module" });
+    exportWorker.onmessage = ({ data }) => {
+      if (data.type === "warmup-error") discardExporter();
+    };
+    exportWorker.onerror = discardExporter;
+    exportWorker.postMessage({
+      type: "prepare",
+      parameters: { printer: $("printer").value },
+      sizes: exportSizes,
+    });
+  } catch {
+    // Prefetch is optional. A download can retry on demand.
+    discardExporter();
+  }
+}
+$("printer").addEventListener("change", prepareExport);
 function exportLocal(parameters, onProgress) {
   return new Promise((resolve, reject) => {
     exportWorker ??= new Worker("/export-worker.js", { type: "module" });
@@ -306,12 +330,11 @@ function exportLocal(parameters, onProgress) {
     );
     function fail(error) {
       clearTimeout(timeout);
-      exportWorker.terminate();
-      exportWorker = null;
+      discardExporter();
       reject(error);
     }
     exportWorker.onmessage = ({ data }) => {
-      if (data.type === "progress") onProgress(data.stage);
+      if (data.type === "progress") onProgress(data.stage, data.percent);
       else if (data.type === "done") {
         clearTimeout(timeout);
         resolve(data);
@@ -338,6 +361,7 @@ function exportLocal(parameters, onProgress) {
         .map((key) => [key, selected[key]]),
     );
     exportWorker.postMessage({
+      sizes: exportSizes,
       pins: selected.pins,
       edges: selected.edges,
       metrics: selected.metrics,
@@ -423,12 +447,82 @@ function animateLoadingThreads() {
   }
   threadAnimationFrame = requestAnimationFrame(draw);
 }
+// Retain the partially drawn canvases if the user opens a finished variant
+// and returns while the remaining workers are still fitting.
+const liveSketches = new Map();
+function liveSketch(index) {
+  if (liveSketches.has(index)) return liveSketches.get(index);
+  const surface = document.createElement("canvas");
+  surface.className = "thread-canvas";
+  surface.setAttribute("aria-hidden", "true");
+  const ctx = surface.getContext("2d");
+  const ring = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  ring.setAttribute("viewBox", "0 0 1040 1040");
+  ring.classList.add("thread-progress");
+  ring.setAttribute("aria-hidden", "true");
+  const arc = document.createElementNS(ring.namespaceURI, "circle");
+  for (const [name, value] of Object.entries({
+    cx: 520,
+    cy: 520,
+    r: 435,
+    pathLength: 100,
+    transform: "rotate(-90 520 520)",
+  }))
+    arc.setAttribute(name, value);
+  ring.append(arc);
+  const sketch = { surface, ctx, ring, arc, title: "Готовим эскиз", count: 0 };
+  liveSketches.set(index, sketch);
+  return sketch;
+}
+function showThreads(data) {
+  const sketch = liveSketch(data.id);
+  const card = $("variants-grid").children[data.id];
+  if (data.type === "start") {
+    // A large fixed canvas aliases thin strokes when scaled down to a phone.
+    // Render at twice the actual display resolution during the fit.
+    const { surface, ctx } = sketch;
+    const px = Math.ceil(
+      (surface.getBoundingClientRect().width || 260) * window.devicePixelRatio,
+    );
+    const radius = Math.min(780, px);
+    surface.width = surface.height = 2 * radius;
+    ctx.translate(radius, radius);
+    ctx.scale(radius, radius);
+    ctx.lineWidth = 0.3 / 70;
+    ctx.strokeStyle = "#111";
+    sketch.title = data.title;
+    sketch.pins = data.pins;
+    card.querySelector("strong").textContent = sketch.title;
+  } else {
+    const { ctx, pins } = sketch;
+    for (const {
+      pair: [a, b],
+    } of data.batch) {
+      ctx.beginPath();
+      ctx.moveTo(...pins[a]);
+      ctx.lineTo(...pins[b]);
+      ctx.stroke();
+      sketch.count++;
+    }
+    const progress = data.batch.at(-1).progress;
+    sketch.arc.style.strokeDashoffset = String(100 * (1 - progress));
+  }
+  const caption = strandCount(sketch.count);
+  card.querySelector("small").textContent = caption;
+  card.setAttribute(
+    "aria-label",
+    sketch.title + ". " + caption + ". Идёт подбор",
+  );
+}
 function variantCard(preset, index) {
+  const live = toneGallery && !preset ? liveSketch(index) : null;
   const caption = preset
     ? toneGallery
       ? strandCount(preset.edges.length)
       : preset.tone
-    : "Нить за нитью";
+    : live
+      ? strandCount(live.count)
+      : "Нить за нитью";
   const button = document.createElement("button");
   button.type = "button";
   button.className = preset ? "variant" : "variant is-loading";
@@ -446,18 +540,22 @@ function variantCard(preset, index) {
   );
   const wrap = document.createElement("span");
   wrap.className = "variant-image";
-  const image = new Image(384, 384);
-  image.src = preset ? preset.preview : $("frame-image").src;
-  image.alt = "";
-  wrap.append(image);
-  if (preset) {
-    const distant = image.cloneNode();
-    distant.className = "distance-preview";
-    wrap.append(distant);
+  if (live) {
+    wrap.append(live.surface, live.ring);
+  } else {
+    const image = new Image(384, 384);
+    image.src = preset ? preset.preview : $("frame-image").src;
+    image.alt = "";
+    wrap.append(image);
+    if (preset) {
+      const distant = image.cloneNode();
+      distant.className = "distance-preview";
+      wrap.append(distant);
+    }
+    if (!preset) wrap.append(loadingThread());
   }
-  if (!preset) wrap.append(loadingThread());
   const title = document.createElement("strong");
-  title.textContent = preset ? preset.title : "Готовим эскиз";
+  title.textContent = preset?.title ?? live?.title ?? "Готовим эскиз";
   const tone = document.createElement("small");
   tone.textContent = caption;
   const number = document.createElement("span");
@@ -487,7 +585,14 @@ async function revealVariant(preset, preview) {
   const old = $("variants-grid").querySelector(
     `[data-variant-id="${preset.id}"]`,
   );
-  card.classList.add("is-revealing");
+  const live = liveSketches.get(preset.id);
+  if (live) {
+    // Keep the arc visible through the last fraction, then fade it away.
+    card.querySelector(".variant-image").append(live.ring);
+    live.arc.style.strokeDashoffset = "0";
+    live.ring.classList.add("finished");
+    liveSketches.delete(preset.id);
+  } else card.classList.add("is-revealing");
   old.replaceWith(card);
   requestAnimationFrame(() =>
     requestAnimationFrame(() => card.classList.remove("is-revealing")),
@@ -507,14 +612,20 @@ async function makeVariants() {
   thumbnailURLs.forEach((url) => URL.revokeObjectURL(url));
   thumbnailURLs = [];
   variants = [];
+  liveSketches.clear();
   selected = null;
   const oldRect = ring.getBoundingClientRect();
   $("frame-image").src = canvas.toDataURL("image/jpeg", 0.85);
   renderVariants();
   setStep("variants");
   $("variants-grid").setAttribute("aria-busy", "true");
-  animateLoadingThreads();
-  status(`Рисуем ${sketchCount}. Они будут появляться по мере готовности.`);
+  if (!toneGallery) animateLoadingThreads();
+  prepareExport();
+  status(
+    toneGallery
+      ? "Зелёная дуга показывает примерный прогресс подбора нитей."
+      : `Рисуем ${sketchCount}. Они будут появляться по мере готовности.`,
+  );
   if (!reducedMotion.matches) {
     const frame = $("frame-image"),
       dest = frame.getBoundingClientRect();
@@ -539,11 +650,7 @@ async function makeVariants() {
       frame.size,
       { resizeWidth: 192, resizeHeight: 192, resizeQuality: "high" },
     );
-    const parallel =
-      toneGallery &&
-      navigator.hardwareConcurrency >= 4 &&
-      (navigator.deviceMemory ?? 4) >= 4;
-    const slots = parallel ? [0, 1, 2] : [null];
+    const slots = toneGallery ? [0, 1, 2] : [null];
     const workers = [];
     let timeout;
     try {
@@ -569,7 +676,9 @@ async function makeVariants() {
               ),
             );
           worker.onmessage = ({ data }) => {
-            if (data.type === "variant") {
+            if (data.type === "start" || data.type === "lines") {
+              showThreads(data);
+            } else if (data.type === "variant") {
               pending = pending.then(() =>
                 revealVariant(data.variant, data.preview),
               );
@@ -655,6 +764,9 @@ $("back-variants").addEventListener("click", () => {
   setStep("variants");
   renderVariants();
   status("");
+  const current = $("variants-grid").querySelector('[aria-pressed="true"]');
+  current?.focus({ preventScroll: true });
+  current?.scrollIntoView({ block: "nearest", behavior: "instant" });
 });
 $("retry").addEventListener("click", () => retryAction?.());
 const dialog = $("download-dialog");
@@ -713,17 +825,22 @@ async function download() {
   $("followup-title").textContent = "Пока готовится файл";
   $("followup-title").tabIndex = -1;
   $("followup-title").focus({ preventScroll: true });
-  $("download-state").textContent =
-    "Собираем GCode. Скачивание начнётся автоматически — это окно можно оставить открытым.";
+  $("export-progress").hidden = false;
+  function showProgress(stage, percent) {
+    $("export-bar").value = percent;
+    $("export-percent").textContent = percent + "%";
+    const text = stage + ". Скачивание начнётся автоматически.";
+    if ($("download-state").textContent !== text)
+      $("download-state").textContent = text;
+  }
+  showProgress("Готовим генератор GCode", 0);
   const started = Date.now();
   try {
     const parameters = Object.fromEntries(new FormData($("print-settings")));
     for (const key of ["bridge_speed", "bridge_temperature", "retract"])
       parameters[key] = Number(parameters[key]);
-    const job = await exportLocal(parameters, (stage) => {
-      $("download-state").textContent =
-        stage + ". Скачивание начнётся автоматически.";
-    });
+    const job = await exportLocal(parameters, showProgress);
+    showProgress("Файл готов", 100);
     const blob = new Blob([job.code], { type: "text/plain;charset=utf-8" });
     // Leave the follow-up visible briefly before triggering the requested delayed download.
     await pause(Math.max(0, 2400 - (Date.now() - started)));
@@ -739,10 +856,11 @@ async function download() {
       "Файл передан браузеру для скачивания. А за новыми идеями можно заглянуть сюда.";
     const estimate = formatTime(job.result.estimated_seconds);
     $("export-stats").textContent =
-      `${job.result.strands} нитей · ${job.result.layers} уровней` +
+      `${strandCount(job.result.strands)} · ${job.result.layers} уровней` +
       (estimate ? ` · ≈ ${estimate}` : "");
     $("edit-print").hidden = false;
   } catch (error) {
+    $("export-progress").hidden = true;
     $("followup-title").textContent = "Файл пока не скачан";
     $("download-state").textContent = friendlyError(error);
     $("retry-download").hidden = false;
@@ -761,6 +879,7 @@ $("retry-download").addEventListener("click", download);
 window.addEventListener("pagehide", releaseDownload);
 request("/api/config")
   .then((config) => {
+    exportSizes = config.export_sizes || {};
     $("printer").replaceChildren(
       ...Object.entries(config.printers || {}).map(([id, profile]) => {
         const option = document.createElement("option");
@@ -769,6 +888,7 @@ request("/api/config")
         return option;
       }),
     );
+    if (generatingVariants) prepareExport();
     if (!config.base_ready)
       status("Не найдена основа GCode. Проверьте установку приложения.");
   })

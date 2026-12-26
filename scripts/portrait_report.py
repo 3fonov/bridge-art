@@ -25,7 +25,7 @@ def sheet(out, groups, filename):
         draw.text((x, y), text, font=font, anchor=anchor, fill=color)
 
     label(32, 44, 'Bridge Art    /    Портреты из нитей', 36, bold=True)
-    label(32, 88, 'Окно Ø140 мм     ·     нить Ø0,30 мм     ·     240 точек     ·     до 800 линий', 21, muted)
+    label(32, 88, 'Окно Ø140 мм     ·     нить Ø0,30 мм     ·     360 точек     ·     до 800 линий', 21, muted)
     for i, group in enumerate([None, *groups]):
         y = header + height*i
         draw.line((32, y, width-32, y), fill='#d5dee6', width=2)

@@ -1,4 +1,4 @@
-import { presets } from "./solver.js";
+import { presets, pins } from "./solver.js";
 import {
   blurPreset,
   contrastPreset,
@@ -32,6 +32,32 @@ function prepare(bitmap) {
   return { gray, original };
 }
 
+// A fit can converge before the limit. Estimate progress by the darkness
+// already drawn in the aperture, reserving completion for the decoded PNG.
+function fitTone(gray, preset) {
+  self.postMessage({ type: "start", id: preset.id, title: preset.title, pins });
+  let last = 0;
+  let batch = [];
+  function flush() {
+    if (batch.length) self.postMessage({ type: "lines", id: preset.id, batch });
+    batch = [];
+  }
+  const solved = solveVariant(
+    gray,
+    preset,
+    (n, score, canvas, pair, progress) => {
+      batch.push({ pair, progress });
+      const now = performance.now();
+      if (n === 1 || now - last >= 45) {
+        flush();
+        last = now;
+      }
+    },
+  );
+  flush();
+  return solved;
+}
+
 self.onmessage = async ({ data }) => {
   const started = performance.now();
   try {
@@ -48,12 +74,14 @@ self.onmessage = async ({ data }) => {
           ? tones
           : [tones[data.slot]];
     for (const preset of variants) {
-      const solved = solveVariant(
-        preset.algorithm === "blur" || preset.algorithm === "local-contrast"
-          ? original
-          : gray,
-        preset,
-      );
+      const solved = preset.style
+        ? fitTone(original, preset)
+        : solveVariant(
+            preset.algorithm === "blur" || preset.algorithm === "local-contrast"
+              ? original
+              : gray,
+            preset,
+          );
       const preview = await render(solved.pins, solved.edges, outline);
       self.postMessage({
         type: "variant",

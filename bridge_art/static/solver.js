@@ -1,6 +1,7 @@
 /* Physical-width, reversible opaque chord fitting. Pure JS, also tested in Node. */
 export const SIZE = 96;
-export const PIN_COUNT = 240;
+export const PIN_COUNT = 360;
+export const MIN_GAP = Math.ceil(PIN_COUNT * 0.035);
 export const pins = Array.from({ length: PIN_COUNT }, (_, i) => {
   const angle = (i * 2 * Math.PI) / PIN_COUNT - Math.PI / 2;
   return [Math.cos(angle), Math.sin(angle)];
@@ -45,11 +46,13 @@ export function chordBank() {
   const width = (0.3 / 140) * (SIZE - 1);
   for (let a = 0; a < PIN_COUNT; a++)
     for (let b = a + 1; b < PIN_COUNT; b++) {
-      if (Math.min(b - a, PIN_COUNT - b + a) < 9) continue;
+      if (Math.min(b - a, PIN_COUNT - b + a) < MIN_GAP) continue;
       const [x0, y0] = positions[a],
         [x1, y1] = positions[b];
       const length = Math.hypot(x1 - x0, y1 - y0),
-        n = Math.ceil(length * 2) + 1;
+        // A 60° chord is exactly half the diameter. Do not let rounding
+        // change its sample count relative to algorithms.coverage.
+        n = Math.ceil(length * 2 - 1e-10) + 1;
       const touched = [],
         factor = (width * length) / n;
       for (let i = 0; i < n; i++) {

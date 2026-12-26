@@ -45,7 +45,15 @@ def create_app():
             ready = True
         except (OSError, ValueError):
             ready = False
-        return dict(base_ready=ready, max_upload_bytes=10*1024*1024, max_pixels=20_000_000,
+        # Browser streams are decoded, regardless of HTTP compression.
+        assets = ROOT / 'static' / 'vendor' / 'pyodide'
+        sizes = {'runtime': sum((assets / name).stat().st_size for name in
+                                ('pyodide.asm.wasm', 'python_stdlib.zip'))}
+        if ready:
+            for profile in profiles().values():
+                name = profile['filename']
+                sizes[name] = (ROOT / 'data' / name).stat().st_size
+        return dict(base_ready=ready, export_sizes=sizes, max_upload_bytes=10*1024*1024, max_pixels=20_000_000,
                     computation='browser', printers=profiles())
 
     @app.get('/runtime/{filename}')

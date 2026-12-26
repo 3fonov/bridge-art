@@ -64,8 +64,8 @@ class BlurFitTests(unittest.TestCase):
           assert.throws(() => solveBlur(target, 801));
           assert.throws(() => solveBlur([NaN]));
           const steps = [];
-          const fit = solveBlur(target, 12, (n, score, image) => {
-            steps.push({n, score, image: Array.from(image)});
+          const fit = solveBlur(target, 12, (n, score, image, pair, progress) => {
+            steps.push({n, score, pair, progress, image: Array.from(image)});
           }, contrast);
           assert.deepEqual(fit, solveVariant(target, {...preset, line_limit:12}));
           const score = blurObjective(target, contrast);
@@ -78,9 +78,14 @@ class BlurFitTests(unittest.TestCase):
         data = json.loads(run.stdout)
         fit = data['fit']
         edges = {tuple(sorted(pair)) for pair in fit['edges']}
+        self.assertEqual(len(fit['pins']), 360)
+        self.assertEqual(fit['edges'], [step['pair'] for step in data['steps']])
+        progress = [step['progress'] for step in data['steps']]
+        self.assertTrue(all(0 < p < 1 for p in progress))
+        self.assertEqual(progress, sorted(progress))
         self.assertEqual(len(edges), 12)
         self.assertEqual(len(data['steps']), 12)
-        self.assertTrue(all(0 <= a < b < 240 and min(b-a, 240-b+a) >= 9 for a, b in edges))
+        self.assertTrue(all(0 <= a < b < 360 and min(b-a, 360-b+a) >= 13 for a, b in edges))
         reference = [(blur_disk(target, s), s, w) for s, w in SCALES]
         previous = fit['metrics']['initial_score']
         for n, step in enumerate(data['steps'], 1):

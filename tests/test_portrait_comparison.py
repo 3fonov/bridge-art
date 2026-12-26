@@ -57,11 +57,11 @@ class PortraitComparisonTests(unittest.TestCase):
         methods = set()
         for line in run.stdout.splitlines():
             result = json.loads(line)
-            self.assertEqual(len(result['pins']), 240)
+            self.assertEqual(len(result['pins']), 360)
             edges = frozenset(tuple(sorted(edge)) for edge in result['edges'])
             self.assertEqual(len(edges), len(result['edges']))
             self.assertEqual(len(edges), result['metrics']['line_count'])
             self.assertTrue(0 < len(edges) <= 75)
-            self.assertTrue(all(0 <= a < b < 240 and min(b-a, 240-b+a) >= 9 for a, b in edges))
+            self.assertTrue(all(0 <= a < b < 360 and min(b-a, 360-b+a) >= 13 for a, b in edges))
             methods.add(edges)
         self.assertEqual(len(methods), 5)

@@ -21,8 +21,8 @@ def export_render(item, out):
     pins, edges = item['pins'], item['edges']
     validate_chords(pins, edges)
     unique = {tuple(sorted(pair)) for pair in edges}
-    if (len(pins) != 240 or len(edges) > 800 or len(unique) != len(edges)
-            or any(min(b-a, 240-b+a) < 9 for a, b in unique)):
+    if (len(pins) != 360 or len(edges) > 800 or len(unique) != len(edges)
+            or any(min(b-a, 360-b+a) < 13 for a, b in unique)):
         raise ValueError('Invalid portrait geometry')
     layers = schedule_layers(pins, edges)
     folder = out / item['key'] / item.get('style', item['algorithm'])

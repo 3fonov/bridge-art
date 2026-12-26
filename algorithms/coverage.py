@@ -43,7 +43,9 @@ def chord_bank(size, pin_count):
             if min(last - first, pin_count - last + first) < min_gap:
                 continue
             length = float(np.linalg.norm(positions[last] - positions[first]))
-            count = math.ceil(length * 2) + 1
+            # A 60° chord is exactly half the diameter. Match solver.js even
+            # when trig rounding puts its length just above an integer step.
+            count = math.ceil(length * 2 - 1e-10) + 1
             points = np.linspace(positions[first], positions[last], count)
             lower = np.floor(points).astype(np.int32)
             fraction = points - lower

@@ -1,4 +1,4 @@
-Pyodide 314.0.8, self-hosted browser runtime, loaded only when exporting G-code.
+Pyodide 314.0.8, self-hosted browser runtime, preloaded during portrait generation for G-code export.
 Source: https://www.npmjs.com/package/pyodide/v/314.0.8
 Tarball SHA-512 (npm integrity):
 74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ==

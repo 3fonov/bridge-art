@@ -24,7 +24,7 @@ class BrowserSolverTests(unittest.TestCase):
         cls.browser = json.loads(process.stdout)
 
     def test_subpixel_geometry_matches_python_bank(self):
-        bank = chord_bank(96, 240)
+        bank = chord_bank(96, 360)
         self.assertEqual(self.browser['pairs'], bank.pairs.tolist())
         area = np.add.reduceat(bank.coverage, bank.starts[:-1])
         np.testing.assert_allclose(self.browser['areas'], area, rtol=2e-6)
@@ -35,12 +35,12 @@ class BrowserSolverTests(unittest.TestCase):
                 desired = np.array(solved['desired'], dtype=np.float32)
                 weights = np.array(solved['weights'], dtype=np.float32)
                 with patch('algorithms.coverage.portrait_objective', return_value=(desired, weights, weights > 0)):
-                    reference = fit(self.target, 240, 800)
+                    reference = fit(self.target, 360, 800)
                 # Float64 updates can choose different near-tied chords than
                 # NumPy's float32 raster. Compare independently reconstructed
                 # objective error, allowing 1% at this symmetric fixture.
                 canvas = np.zeros(96 * 96)
-                bank = chord_bank(96, 240)
+                bank = chord_bank(96, 360)
                 rows = {tuple(edge): i for i, edge in enumerate(bank.pairs.tolist())}
                 for edge in solved['edges']:
                     i = rows[tuple(edge)]

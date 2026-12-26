@@ -44,15 +44,11 @@ export const tones = [
   { style: "dark", title: "Темнее", gamma: 1.27, detail: 0.4 },
 ].map((settings, id) => ({ ...contrastPreset, ...settings, id }));
 
-export function solveVariant(gray, preset) {
+export function solveVariant(gray, preset, onStep) {
   if (preset.algorithm === "local-contrast")
-    return solveBlur(
-      toneTarget(gray, preset),
-      preset.line_limit,
-      undefined,
-      true,
-    );
-  if (preset.algorithm === "blur") return solveBlur(gray, preset.line_limit);
+    return solveBlur(toneTarget(gray, preset), preset.line_limit, onStep, true);
+  if (preset.algorithm === "blur")
+    return solveBlur(gray, preset.line_limit, onStep);
   if (methods.some(([name]) => name === preset.algorithm))
     return solvePortrait(gray, preset.algorithm, preset.line_limit);
   const { desired, weights } = objective(gray, preset);

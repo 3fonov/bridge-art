@@ -1,5 +1,6 @@
 """The web host only serves code and trusted printer assets, never images/jobs."""
 import hashlib
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -21,6 +22,9 @@ class WebTests(unittest.TestCase):
         config = self.client.get('/api/config').json()
         self.assertTrue(config['base_ready'])
         self.assertEqual(config['computation'], 'browser')
+        runtime = Path(__file__).parents[1] / 'bridge_art' / 'static' / 'vendor' / 'pyodide'
+        self.assertEqual(config['export_sizes']['runtime'], sum(
+            (runtime / f).stat().st_size for f in ('pyodide.asm.wasm', 'python_stdlib.zip')))
         for filename in RUNTIME_FILES:
             response = self.client.get('/runtime/' + filename)
             self.assertEqual(response.status_code, 200)
@@ -36,10 +40,12 @@ class WebTests(unittest.TestCase):
         self.assertEqual(wasm.headers['content-type'], 'application/wasm')
 
     def test_all_printer_bases_have_registered_checksum(self):
+        sizes = self.client.get('/api/config').json()['export_sizes']
         for profile in profiles().values():
             response = self.client.get('/data/' + profile['filename'])
             self.assertEqual(response.status_code, 200)
             self.assertEqual(hashlib.sha256(response.content).hexdigest(), profile['sha256'])
+            self.assertEqual(sizes[profile['filename']], len(response.content))
         self.assertTrue(self.client.get('/data/hanger-outline.json').json())
 
     def test_photo_and_job_endpoints_are_removed(self):

@@ -1,5 +1,5 @@
 // Direct optimization of the three-scale grayscale score in scripts/blur_comparison.py.
-import { chordBank, pins } from "./solver.js";
+import { MIN_GAP, pins } from "./solver.js";
 
 const N = 192,
   area = N * N;
@@ -19,6 +19,41 @@ function gaussian(sigma, radius = Math.ceil(4 * sigma)) {
     Math.exp(-0.5 * (i / sigma) ** 2),
   );
   const sum = 2 * weights.reduce((s, v) => s + v, 0) - 1;
+  // SSIM uses this 11-tap window 18 times per trial. Pad the intermediate
+  // image top and bottom; only the edges of each row need bounds checks.
+  if (radius === 5) {
+    const t = new Float64Array(area + 10 * N);
+    const [w0, w1, w2, w3, w4, w5] = weights.map((v) => v / sum);
+    return (input, output) => {
+      for (let y = 0; y < area; y += N) {
+        for (let i = y + 5; i < y + N - 5; i++) {
+          t[i + 5 * N] =
+            w0 * input[i] +
+            w1 * (input[i - 1] + input[i + 1]) +
+            w2 * (input[i - 2] + input[i + 2]) +
+            w3 * (input[i - 3] + input[i + 3]) +
+            w4 * (input[i - 4] + input[i + 4]) +
+            w5 * (input[i - 5] + input[i + 5]);
+        }
+        for (let j = 0; j < 10; j++) {
+          const i = y + (j < 5 ? j : N - 10 + j);
+          let value = 0;
+          for (let k = Math.max(y, i - 5); k <= Math.min(y + N - 1, i + 5); k++)
+            value += input[k] * weights[Math.abs(i - k)];
+          t[i + 5 * N] = value / sum;
+        }
+      }
+      for (let i = 5 * N; i < area + 5 * N; i++) {
+        output[i - 5 * N] =
+          w0 * t[i] +
+          w1 * (t[i - N] + t[i + N]) +
+          w2 * (t[i - 2 * N] + t[i + 2 * N]) +
+          w3 * (t[i - 3 * N] + t[i + 3 * N]) +
+          w4 * (t[i - 4 * N] + t[i + 4 * N]) +
+          w5 * (t[i - 5 * N] + t[i + 5 * N]);
+      }
+    };
+  }
   const temp = field();
   return (input, output) => {
     for (let i = 0; i < area; i++) temp[i] = (input[i] * weights[0]) / sum;
@@ -206,7 +241,7 @@ export function blurObjective(target, withContrast = false) {
     scale(target, 6, 0.25),
   ];
   const contrast = withContrast ? localContrast(scales[0], scales[2]) : null;
-  return (canvas, gradient, cost) => {
+  return (canvas, gradient, cost, previous = -Infinity) => {
     if (gradient) {
       gradient.fill(0);
       cost.fill(0);
@@ -214,7 +249,11 @@ export function blurObjective(target, withContrast = false) {
     const evaluations = scales.map((level) => level.evaluate(canvas));
     const total = evaluations.reduce((sum, level) => sum + level.score, 0);
     const local = contrast?.(cost);
-    if (gradient) {
+    const score = local
+      ? (1 - contrastWeight) * total + 100 * contrastWeight * local.similarity
+      : total;
+    // A rejected trial needs the exact score but no new gradient.
+    if (gradient && score > previous + 1e-8) {
       for (const [i, level] of scales.entries())
         level.accumulate(
           evaluations[i].rmse,
@@ -223,9 +262,7 @@ export function blurObjective(target, withContrast = false) {
           i === 1 ? null : local?.detail,
         );
     }
-    return local
-      ? (1 - contrastWeight) * total + 100 * contrastWeight * local.similarity
-      : total;
+    return score;
   };
 }
 
@@ -282,6 +319,111 @@ function threads() {
   return { canvas, paint, undo };
 }
 
+// Score a chord on the 96² gradient by stepping one pixel along its long
+// axis and interpolating across the short axis. Only used for proposals.
+const grid = N / 2;
+const xPins = Float64Array.from(pins, ([x]) => ((x + 1) * (grid - 1)) / 2);
+const yPins = Float64Array.from(pins, ([, y]) => ((y + 1) * (grid - 1)) / 2);
+function estimate(values, a, b) {
+  const dx = xPins[b] - xPins[a],
+    dy = yPins[b] - yPins[a];
+  const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)));
+  const sx = dx / steps,
+    sy = dy / steps;
+  let x = xPins[a] + sx / 2,
+    y = yPins[a] + sy / 2,
+    sum = 0;
+  for (let i = 0; i < steps; i++, x += sx, y += sy) {
+    const ix = x | 0,
+      iy = y | 0,
+      p = iy * grid + ix,
+      fx = x - ix,
+      fy = y - iy;
+    sum +=
+      (1 - fy) * ((1 - fx) * values[p] + fx * values[p + 1]) +
+      fy * ((1 - fx) * values[p + grid] + fx * values[p + grid + 1]);
+  }
+  return (sum * Math.sqrt(dx * dx + dy * dy)) / steps;
+}
+
+// First scan every third pin, then move both ends near the leading
+// directions. Used chords remain valid seeds for nearby unused chords.
+function proposals() {
+  const count = pins.length,
+    stride = 3,
+    seeds = 48,
+    trials = 16;
+  const used = new Uint8Array(count * count),
+    seen = new Uint32Array(count * count);
+  let generation = 0;
+  const leaders = new Int32Array(seeds),
+    scores = new Float64Array(seeds);
+  function offer(a, b, value, limit) {
+    if (value <= scores[limit - 1]) return;
+    let i = limit - 1;
+    while (i > 0 && scores[i - 1] < value) {
+      scores[i] = scores[i - 1];
+      leaders[i] = leaders[i - 1];
+      i--;
+    }
+    scores[i] = value;
+    leaders[i] = a * count + b;
+  }
+  function rank(values, full) {
+    generation++;
+    const step = full ? 1 : stride;
+    scores.fill(full ? 0 : -Infinity);
+    for (let a = 0; a < count; a += step) {
+      for (let b = a + step; b < count; b += step) {
+        if (
+          b - a < MIN_GAP ||
+          count - b + a < MIN_GAP ||
+          (full && used[a * count + b])
+        )
+          continue;
+        offer(a, b, estimate(values, a, b), full ? trials : seeds);
+      }
+    }
+    if (!full) {
+      const centers = leaders.slice();
+      scores.fill(0);
+      for (const id of centers) {
+        const first = Math.floor(id / count),
+          last = id % count;
+        for (let i = first - 2; i <= first + 2; i++)
+          for (let j = last - 2; j <= last + 2; j++) {
+            const x = (i + count) % count,
+              y = (j + count) % count;
+            const a = Math.min(x, y),
+              b = Math.max(x, y),
+              k = a * count + b;
+            if (
+              b - a < MIN_GAP ||
+              count - b + a < MIN_GAP ||
+              used[k] ||
+              seen[k] === generation
+            )
+              continue;
+            seen[k] = generation;
+            offer(a, b, estimate(values, a, b), trials);
+          }
+      }
+    }
+    const result = [];
+    for (let i = 0; i < trials && scores[i] > 0; i++) {
+      const id = leaders[i];
+      result.push([Math.floor(id / count), id % count]);
+    }
+    return result;
+  }
+  return {
+    rank,
+    accept: ([a, b]) => {
+      used[a * count + b] = 1;
+    },
+  };
+}
+
 export function solveBlur(gray, limit = 800, onStep, withContrast = false) {
   if (
     gray.length !== area ||
@@ -291,20 +433,20 @@ export function solveBlur(gray, limit = 800, onStep, withContrast = false) {
     limit > 800
   )
     throw new RangeError("Invalid blur fit input");
-  const { pairs, starts, pixels, coverage } = chordBank();
+  const candidates = proposals();
   const { canvas, paint, undo } = threads();
   const evaluate = blurObjective(gray, withContrast);
   const grad = field(),
     cost = field(),
     values = new Float64Array(area / 4);
-  const used = new Uint8Array(pairs.length),
-    scores = new Float64Array(pairs.length);
   const edges = [];
+  let targetInk = 0;
+  if (onStep) for (const p of interior) targetInk += 1 - gray[p];
   let score = evaluate(canvas, grad, cost),
     initial = score,
     trials = 0;
   while (edges.length < limit && score < 99.999999) {
-    // Rank the whole dictionary on its 96² grid. Only proposals are
+    // Rank directions on the 96² grid. Only proposals are
     // approximate. Each actual decision uses the full 192² score.
     values.fill(0);
     for (let p = 0; p < area; p++) {
@@ -312,39 +454,36 @@ export function solveBlur(gray, limit = 800, onStep, withContrast = false) {
       values[((p % N) >> 1) + (Math.floor(p / N) >> 1) * 96] +=
         transmission * (grad[p] - width * transmission * cost[p]);
     }
-    for (let i = 0; i < pairs.length; i++) {
-      if (used[i]) {
-        scores[i] = -Infinity;
-        continue;
-      }
-      let s = 0;
-      for (let j = starts[i]; j < starts[i + 1]; j++)
-        s += coverage[j] * values[pixels[j]];
-      scores[i] = s;
-    }
     let accepted = false;
-    for (let k = 0; k < 16; k++) {
-      let best = -1,
-        gain = 1e-10;
-      for (let i = 0; i < scores.length; i++)
-        if (scores[i] > gain) {
-          gain = scores[i];
-          best = i;
+    // Fall back to an exhaustive search before declaring convergence.
+    const rejected = new Set();
+    for (const full of [false, true]) {
+      for (const pair of candidates.rank(values, full)) {
+        const key = pair[0] * pins.length + pair[1];
+        if (rejected.has(key)) continue;
+        paint(pair);
+        trials++;
+        const next = evaluate(canvas, grad, cost, score);
+        if (next > score + 1e-8) {
+          edges.push(pair);
+          candidates.accept(pair);
+          score = next;
+          accepted = true;
+          if (onStep) {
+            let ink = 0;
+            for (const p of interior) ink += 1 - canvas[p];
+            const progress = Math.min(
+              0.98,
+              Math.max(edges.length / limit, ink / Math.max(targetInk, 1)),
+            );
+            onStep(edges.length, score, canvas, pair, progress);
+          }
+          break;
         }
-      if (best < 0) break;
-      paint(pairs[best]);
-      trials++;
-      const next = evaluate(canvas, grad, cost);
-      if (next > score + 1e-8) {
-        edges.push(pairs[best]);
-        used[best] = 1;
-        score = next;
-        accepted = true;
-        onStep?.(edges.length, score, canvas);
-        break;
+        undo();
+        rejected.add(key);
       }
-      undo();
-      scores[best] = -Infinity;
+      if (accepted) break;
     }
     if (!accepted) break;
   }
