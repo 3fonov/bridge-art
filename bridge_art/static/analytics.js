@@ -17,6 +17,18 @@
       (window.ym.a = window.ym.a || []).push(arguments);
     };
   window.ym.l = Date.now();
+  window.bridgeArtGoal = (name) => {
+    try {
+      window.ym(counterId, "reachGoal", name);
+    } catch {
+      // Analytics must never interrupt a calculation or download.
+    }
+  };
+  const boosty = document.getElementById("boosty-link");
+  boosty?.addEventListener("click", () => window.bridgeArtGoal("ba-boosty"));
+  boosty?.addEventListener("auxclick", (event) => {
+    if (event.button === 1) window.bridgeArtGoal("ba-boosty");
+  });
   if (![...document.scripts].some((script) => script.src === src)) {
     const script = document.createElement("script");
     script.async = true;

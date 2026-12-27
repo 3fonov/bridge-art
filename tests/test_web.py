@@ -55,12 +55,15 @@ class WebTests(unittest.TestCase):
             self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_public_host_requires_configuration_and_same_origin(self):
-        site = 'https://bridge-art.trifonov.studio'
+        site = 'https://bridge-art.ru'
+        alias = 'https://bridge-art.trifonov.studio'
         self.assertEqual(self.client.get(site + '/api/config').status_code, 400)
-        with patch.dict('os.environ', {'BRIDGE_ART_ALLOWED_HOSTS': 'bridge-art.trifonov.studio'}):
+        with patch.dict('os.environ', {'BRIDGE_ART_ALLOWED_HOSTS': 'bridge-art.trifonov.studio,bridge-art.ru'}):
             app = create_app()
         with TestClient(app, base_url=site) as client:
             self.assertTrue(client.get('/api/config').json()['base_ready'])
+            self.assertEqual(client.get(alias + '/api/config', headers={'origin': alias}).status_code, 200)
+            self.assertEqual(client.get('/api/config', headers={'origin': alias}).status_code, 403)
             self.assertEqual(client.get('/api/config', headers={'origin': site}).status_code, 200)
             self.assertEqual(client.get('/api/config', headers={'origin': 'https://evil.example'}).status_code, 403)
             self.assertEqual(client.get('https://evil.example/api/config').status_code, 400)

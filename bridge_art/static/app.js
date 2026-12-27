@@ -182,6 +182,7 @@ async function loadFile(file) {
     setStep("crop");
     drawCrop();
     status("");
+    window.bridgeArtGoal?.("ba-upload");
   } catch (error) {
     URL.revokeObjectURL(url);
     if (revision === loadRevision)
@@ -581,6 +582,7 @@ async function revealVariant(preset, preview) {
   const ready = { ...preset, preview: url };
   const card = variantCard(ready, preset.id);
   await card.querySelector("img").decode();
+  const firstUsable = ready.edges.length && !variants.some((v) => v?.edges.length);
   variants[preset.id] = ready;
   const old = $("variants-grid").querySelector(
     `[data-variant-id="${preset.id}"]`,
@@ -594,6 +596,7 @@ async function revealVariant(preset, preview) {
     liveSketches.delete(preset.id);
   } else card.classList.add("is-revealing");
   old.replaceWith(card);
+  if (firstUsable) window.bridgeArtGoal?.("ba-generate");
   requestAnimationFrame(() =>
     requestAnimationFrame(() => card.classList.remove("is-revealing")),
   );
@@ -851,6 +854,7 @@ async function download() {
     link.download = `bridge-art-${$("printer").value}-${result.id.slice(0, 8)}.gcode`;
     link.hidden = false;
     link.click();
+    window.bridgeArtGoal?.(`ba-download-${parameters.printer}`);
     $("followup-title").textContent = "Рисунок готов к печати";
     $("download-state").textContent =
       "Файл передан браузеру для скачивания. А за новыми идеями можно заглянуть сюда.";

@@ -1,6 +1,6 @@
 # Публикация
 
-- Сайт: https://bridge-art.trifonov.studio
+- Домены приложения — `bridge-art.ru` и `bridge-art.trifonov.studio`.
 - Репозиторий: https://github.com/3fonov/bridge-art
 - Сервер: SSH `services-2`, `151.248.116.96`.
 - Dokku: приложение `bridge-art`, ветка `main`, Dockerfile, порт контейнера 8000.
@@ -28,10 +28,10 @@
 
 ```sh
 ssh services-2 dokku apps:create bridge-art
-ssh services-2 dokku domains:set bridge-art bridge-art.trifonov.studio
+ssh services-2 dokku domains:set bridge-art bridge-art.trifonov.studio bridge-art.ru
 ssh services-2 dokku builder:set bridge-art selected dockerfile
 ssh services-2 dokku git:set bridge-art deploy-branch main
-ssh services-2 dokku config:set --no-restart bridge-art BRIDGE_ART_ALLOWED_HOSTS=bridge-art.trifonov.studio
+ssh services-2 dokku config:set --no-restart bridge-art BRIDGE_ART_ALLOWED_HOSTS=bridge-art.trifonov.studio,bridge-art.ru
 ssh services-2 dokku nginx:set bridge-art client-max-body-size 11m
 ssh services-2 dokku resource:limit --memory 1536m --cpu 1 bridge-art
 ```
@@ -44,7 +44,10 @@ ssh services-2 dokku resource:limit --memory 1536m --cpu 1 bridge-art
 от непривилегированного пользователя. Для проверки `/api/config` содержит
 `computation: "browser"` и состояние всех трёх основ.
 
-Сертификат выпускается плагином Dokku Let's Encrypt после первого запуска.
+Оба домена должны указывать на `151.248.116.96`. После первого запуска и
+обновления публичного DNS выпустите общий сертификат командой
+`ssh services-2 dokku letsencrypt:enable bridge-art`. При изменении списка
+доменов повторите эту команду.
 Отдельное ежедневное задание cron обновляет сертификат только `bridge-art`.
 Файл задания: `/etc/cron.d/bridge-art-letsencrypt`, журнал:
 `/var/log/bridge-art-letsencrypt.log`.
@@ -52,6 +55,7 @@ ssh services-2 dokku resource:limit --memory 1536m --cpu 1 bridge-art
 ## Проверка и диагностика
 
 ```sh
+curl --fail https://bridge-art.ru/api/config
 curl --fail https://bridge-art.trifonov.studio/api/config
 ssh services-2 dokku ps:report bridge-art
 ssh services-2 dokku logs bridge-art --num 100
