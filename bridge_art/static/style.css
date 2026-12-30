@@ -260,6 +260,39 @@ body[data-step="crop"] .ring canvas {
   gap: 22px;
   margin-bottom: 14px;
 }
+.modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 12px;
+  padding: 4px;
+  background: var(--surface);
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.modes label {
+  position: relative;
+  cursor: pointer;
+  border-radius: 10px;
+}
+.modes input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.modes span {
+  display: block;
+  border-radius: inherit;
+  padding: 9px 0;
+}
+.modes input:checked + span {
+  color: white;
+  background: var(--accent);
+}
+.modes label:not(:has(:focus-visible)) {
+  outline: none;
+}
 .text-button {
   border: 0;
   background: none;

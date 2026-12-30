@@ -1,11 +1,11 @@
 // Direct optimization of the three-scale grayscale score in scripts/blur_comparison.py.
 import { MIN_GAP, pins } from "./solver.js";
 
-const N = 192,
-  area = N * N;
+export const N = 192;
+const area = N * N;
 const field = () => new Float64Array(area);
-const disk = field(),
-  interior = [];
+export const disk = field();
+const interior = [];
 for (let p = 0; p < area; p++) {
   const d = ((p % N) - 95.5) ** 2 + (Math.floor(p / N) - 95.5) ** 2;
   if (d <= 94 ** 2) disk[p] = 1;
@@ -80,7 +80,7 @@ function gaussian(sigma, radius = Math.ceil(4 * sigma)) {
 
 // Keep the tone adjustment inside the aperture. Blur normalization prevents
 // the unused corners of the square from creating a halo along the rim.
-function apertureBlur(sigma) {
+export function apertureBlur(sigma) {
   const filter = gaussian(sigma),
     norm = field();
   filter(disk, norm);
@@ -275,10 +275,11 @@ const samples = 10,
 function threads() {
   const canvas = field().fill(1),
     covered = new Uint8Array(side * side);
-  const changed = new Int32Array(side * 8);
+  // One trial may add two reflected chords. Undo both in one pass.
+  const changed = new Int32Array(side * 16);
   const ink = (1 - black) / (samples * samples);
   let count = 0;
-  function paint([a, b]) {
+  function paint([a, b], append = false) {
     const steep =
       Math.abs(pins[a][1] - pins[b][1]) > Math.abs(pins[a][0] - pins[b][0]);
     const point = (i) =>
@@ -289,7 +290,7 @@ function threads() {
       [u, v] = point(b);
     const slope = (v - y) / (u - x),
       half = (width * samples * Math.hypot(slope, 1)) / 2;
-    count = 0;
+    if (!append) count = 0;
     for (let i = Math.ceil(Math.min(x, u)); i <= Math.max(x, u); i++) {
       const c = y + (i - x) * slope;
       for (
@@ -425,6 +426,27 @@ function proposals() {
 }
 
 export function solveBlur(gray, limit = 800, onStep, withContrast = false) {
+  validateBlurInput(gray, limit);
+  return fitChords(
+    gray,
+    limit,
+    onStep,
+    withContrast ? "local-contrast" : "blur",
+    blurObjective(gray, withContrast),
+  );
+}
+
+// Pin zero is at the top. Reflection preserves the gap and is an
+// involution, so accepting both chords keeps the used set symmetric.
+function reflected([a, b]) {
+  const x = (pins.length - a) % pins.length,
+    y = pins.length - b;
+  const first = Math.min(x, y),
+    last = Math.max(x, y);
+  return a === first && b === last ? null : [first, last];
+}
+
+export function validateBlurInput(gray, limit) {
   if (
     gray.length !== area ||
     gray.some((x) => !Number.isFinite(x) || x < 0 || x > 1) ||
@@ -433,9 +455,18 @@ export function solveBlur(gray, limit = 800, onStep, withContrast = false) {
     limit > 800
   )
     throw new RangeError("Invalid blur fit input");
+}
+
+export function fitChords(
+  gray,
+  limit,
+  onStep,
+  algorithm,
+  evaluate,
+  mirror = false,
+) {
   const candidates = proposals();
   const { canvas, paint, undo } = threads();
-  const evaluate = blurObjective(gray, withContrast);
   const grad = field(),
     cost = field(),
     values = new Float64Array(area / 4);
@@ -454,6 +485,16 @@ export function solveBlur(gray, limit = 800, onStep, withContrast = false) {
       values[((p % N) >> 1) + (Math.floor(p / N) >> 1) * 96] +=
         transmission * (grad[p] - width * transmission * cost[p]);
     }
+    if (mirror) {
+      // Rank both reflected directions by their combined gain, even if
+      // lighting or perspective differs slightly between the two halves.
+      for (let y = 0; y < values.length; y += grid)
+        for (let x = 0; x < grid / 2; x++) {
+          const left = y + x,
+            right = y + grid - 1 - x;
+          values[left] = values[right] = (values[left] + values[right]) / 2;
+        }
+    }
     let accepted = false;
     // Fall back to an exhaustive search before declaring convergence.
     const rejected = new Set();
@@ -461,12 +502,19 @@ export function solveBlur(gray, limit = 800, onStep, withContrast = false) {
       for (const pair of candidates.rank(values, full)) {
         const key = pair[0] * pins.length + pair[1];
         if (rejected.has(key)) continue;
+        const other = mirror ? reflected(pair) : null;
+        if (other && edges.length + 2 > limit) continue;
         paint(pair);
+        if (other) paint(other, true);
         trials++;
         const next = evaluate(canvas, grad, cost, score);
         if (next > score + 1e-8) {
           edges.push(pair);
           candidates.accept(pair);
+          if (other) {
+            edges.push(other);
+            candidates.accept(other);
+          }
           score = next;
           accepted = true;
           if (onStep) {
@@ -476,12 +524,20 @@ export function solveBlur(gray, limit = 800, onStep, withContrast = false) {
               0.98,
               Math.max(edges.length / limit, ink / Math.max(targetInk, 1)),
             );
-            onStep(edges.length, score, canvas, pair, progress);
+            onStep(
+              other ? edges.length - 1 : edges.length,
+              score,
+              canvas,
+              pair,
+              progress,
+            );
+            if (other) onStep(edges.length, score, canvas, other, progress);
           }
           break;
         }
         undo();
         rejected.add(key);
+        if (other) rejected.add(other[0] * pins.length + other[1]);
       }
       if (accepted) break;
     }
@@ -491,7 +547,8 @@ export function solveBlur(gray, limit = 800, onStep, withContrast = false) {
     pins,
     edges,
     metrics: {
-      algorithm: withContrast ? "local-contrast" : "blur",
+      algorithm,
+      ...(mirror && { mirrored: true }),
       line_count: edges.length,
       working_size: N,
       pin_count: pins.length,

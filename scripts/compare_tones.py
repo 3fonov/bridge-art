@@ -9,10 +9,12 @@ from .blur_comparison import PORTRAITS, read_gray
 from .compare_portraits import export_render
 
 
-def generate(root, out):
+def generate(root, out, focused=False):
     def portrait(p):
         data = [dict(key=p.key, gray=read_gray(root/p.key/'crop.png').ravel().tolist())]
         command = ['node', Path(__file__).with_name('compare_portraits.mjs'), '--tones']
+        if focused:
+            command.append('--portrait')
         run = subprocess.run(command, input=json.dumps(data), text=True, stdout=subprocess.PIPE, check=True)
         records = []
         for line in run.stdout.splitlines():
@@ -27,14 +29,15 @@ def generate(root, out):
     (out/'plans.json').write_text(json.dumps(records, ensure_ascii=False, indent=2))
 
 
-def report(root, out):
+def report(root, out, focused=False):
     from PIL import Image, ImageDraw, ImageFont
     import numpy as np
     from .compare_contrast import score_plans
 
     records = json.loads((out/'plans.json').read_text())
     titles = {r['method']: r['title'] for r in records}
-    expected = {(p.key, name) for p in PORTRAITS for name in ('light', 'natural', 'dark')}
+    styles = ('soft', 'portrait', 'strong') if focused else ('light', 'natural', 'dark')
+    expected = {(p.key, name) for p in PORTRAITS for name in styles}
     if len(records) != len(expected) or {(r['image'], r['method']) for r in records} != expected:
         raise ValueError('Expected three gallery variants per portrait')
     ranking, images = score_plans(root, titles, {m: out for m in titles}, records)
@@ -87,8 +90,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path('experiments/portraits'))
     parser.add_argument('--report-only', action='store_true')
+    parser.add_argument('--portrait', action='store_true', help='Use the portrait gallery')
     args = parser.parse_args()
-    out = args.root/'tones'
+    out = args.root/('portrait-tones' if args.portrait else 'tones')
     if not args.report_only:
-        generate(args.root, out)
-    report(args.root, out)
+        generate(args.root, out, args.portrait)
+    report(args.root, out, args.portrait)

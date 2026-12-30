@@ -1,3 +1,4 @@
+import { solveFocused, solveGeometry } from "./weighted-fit.js";
 import { solveBlur, toneTarget } from "./blur-fit.js";
 import { methods, solvePortrait } from "./portrait-methods.js";
 import { objective, fit } from "./solver.js";
@@ -44,7 +45,36 @@ export const tones = [
   { style: "dark", title: "Темнее", gamma: 1.27, detail: 0.4 },
 ].map((settings, id) => ({ ...contrastPreset, ...settings, id }));
 
+export const portraitTones = [
+  { style: "soft", title: "Мягче", gamma: 0.95, detail: 1 },
+  { style: "portrait", title: "Портрет", gamma: 1.2, detail: 2 },
+  { style: "strong", title: "Контрастнее", gamma: 1.45, detail: 2.5 },
+].map((settings, id) => ({
+  ...contrastPreset,
+  algorithm: "portrait",
+  tone: "Акцент на центре",
+  ...settings,
+  id,
+}));
+
+export const geometryTones = [
+  ["outline", "Контур"],
+  ["facets", "Грани"],
+  ["silhouette", "Силуэт"],
+].map(([style, title], id) => ({
+  ...contrastPreset,
+  algorithm: "geometry",
+  tone: "Геометрия",
+  style,
+  title,
+  id,
+}));
+
 export function solveVariant(gray, preset, onStep) {
+  if (preset.algorithm === "geometry")
+    return solveGeometry(gray, preset, onStep);
+  if (preset.algorithm === "portrait")
+    return solveFocused(gray, preset, onStep);
   if (preset.algorithm === "local-contrast")
     return solveBlur(toneTarget(gray, preset), preset.line_limit, onStep, true);
   if (preset.algorithm === "blur")

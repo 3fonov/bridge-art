@@ -4,12 +4,13 @@ import {
   blurPreset,
   contrastPreset,
   comparisons,
+  portraitTones,
   tones,
   solveVariant,
 } from "../bridge_art/static/comparison.js";
 
 const variants = process.argv.includes("--tones")
-  ? tones
+  ? (process.argv.includes("--portrait") ? portraitTones : tones)
   : process.argv.includes("--local-contrast")
     ? [contrastPreset]
     : process.argv.includes("--blur")

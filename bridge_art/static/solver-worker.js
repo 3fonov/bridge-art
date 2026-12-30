@@ -3,6 +3,8 @@ import {
   blurPreset,
   contrastPreset,
   comparisons,
+  geometryTones,
+  portraitTones,
   tones,
   solveVariant,
 } from "./comparison.js";
@@ -66,13 +68,19 @@ self.onmessage = async ({ data }) => {
     if (!response.ok)
       throw new Error("Не удалось загрузить форму кольца. Повторите попытку.");
     const outline = await response.json();
+    const gallery =
+      data.mode === "geometry"
+        ? geometryTones
+        : data.mode === "portrait"
+          ? portraitTones
+          : tones;
     const variants = data.compare
       ? [...comparisons, blurPreset, contrastPreset]
       : data.legacy
         ? presets
         : data.slot == null
-          ? tones
-          : [tones[data.slot]];
+          ? gallery
+          : [gallery[data.slot]];
     for (const preset of variants) {
       const solved = preset.style
         ? fitTone(original, preset)

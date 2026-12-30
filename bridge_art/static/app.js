@@ -8,6 +8,20 @@ const variantCount = compare ? 10 : legacy ? 25 : 3;
 const sketchCount = toneGallery ? "3 эскиза" : `${variantCount} эскизов`;
 if (compare) $("variants-grid").classList.add("comparison");
 if (toneGallery) $("variants-grid").classList.add("tones");
+const modeHints = {
+  photo: "Перетащите фото, чтобы выбрать кадр",
+  portrait: "Расположите лицо в центре кольца",
+  geometry: "Оставьте вокруг фигуры немного однотонного фона",
+};
+const currentMode = () => $("modes").querySelector("input:checked").value;
+if (toneGallery) {
+  $("modes").hidden = false;
+  for (const input of $("modes").querySelectorAll("input"))
+    if (input.value === query.get("mode")) input.checked = true;
+  const updateHint = () => ($("crop-help").textContent = modeHints[currentMode()]);
+  $("modes").addEventListener("change", updateHint);
+  updateHint();
+}
 $("distance").addEventListener("click", () => {
   const active = $("variants-grid").classList.toggle("distant");
   $("distance").setAttribute("aria-pressed", String(active));
@@ -693,7 +707,9 @@ async function makeVariants() {
             }
           };
           // Each worker gets its own copy of the same small crop.
-          worker.postMessage({ bitmap, compare, legacy, slot });
+          worker.postMessage({
+            bitmap, compare, legacy, slot, mode: currentMode(),
+          });
         }
       });
       document.body.dataset.galleryMs = String(

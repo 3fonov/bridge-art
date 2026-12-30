@@ -78,11 +78,17 @@
               value="1"
             /><output id="zoom-value" for="zoom">1,0×</output>
           </div>
-          <p class="crop-help">Перетащите фото, чтобы выбрать кадр</p>
+          <p class="crop-help" id="crop-help">Перетащите фото, чтобы выбрать кадр</p>
           <div class="crop-tools">
             <button type="button" class="text-button" id="reset-crop">
               По центру</button
             ><label class="text-button" for="photo">Другое фото</label>
+          </div>
+          <div class="modes" id="modes" role="radiogroup" aria-label="Режим обработки"
+               aria-describedby="crop-help" hidden>
+            <label><input type="radio" name="mode" value="photo" checked /><span>Фото</span></label>
+            <label><input type="radio" name="mode" value="portrait" /><span>Портрет</span></label>
+            <label><input type="radio" name="mode" value="geometry" /><span>Геометрия</span></label>
           </div>
           <button type="button" class="primary" id="generate">
             Сгенерировать <span aria-hidden="true">↗</span>
