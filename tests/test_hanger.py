@@ -92,7 +92,7 @@ class HangerMeshTests(unittest.TestCase):
         from bridge_art.web_pipeline import profiles, trusted_base
         settings=Settings(height=1.5,temperature=220,retract=.4,hanger=True)
         pins=[[math.cos(i*math.pi/12),math.sin(i*math.pi/12)] for i in range(24)]
-        self.assertEqual(len(profiles()), 10)
+        self.assertEqual(len(profiles()), 11)
         for key, profile in profiles().items():
             with self.subTest(printer=key):
                 base=trusted_base(key)

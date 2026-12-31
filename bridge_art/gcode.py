@@ -15,6 +15,17 @@ END = "; BRIDGE_ART_END"
 WORD = re.compile(r"([A-Za-z])([-+]?(?:\d+(?:\.\d*)?|\.\d+))")
 
 
+def slicer_time_seconds(text):
+    """Read OrcaSlicer's total time or its normal-mode estimate."""
+    estimate = re.search(r"total estimated time: ([^;\n]+)", text)
+    if not estimate:
+        estimate = re.search(r"^; estimated printing time \(normal mode\) = ([^;\n]+)", text, re.M)
+    parts = re.findall(r"(\d+)([hms])", estimate[1]) if estimate else []
+    if not parts:
+        return None
+    return sum(int(n) * {"h": 3600, "m": 60, "s": 1}[unit] for n, unit in parts)
+
+
 def command(line):
     code = line.split(";", 1)[0].strip()
     if not code:

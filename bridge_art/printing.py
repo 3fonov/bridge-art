@@ -3,10 +3,9 @@ from dataclasses import asdict
 import hashlib
 import json
 from pathlib import Path
-import re
 
 from .geometry import Settings
-from .gcode import load_base
+from .gcode import load_base, slicer_time_seconds
 from .image_gcode import combine_image
 
 DATA_PATH = Path(__file__).with_name('data')
@@ -47,8 +46,7 @@ def export_plan(out, plan, params, progress=lambda stage: None):
     plan.update(printer=profile['label'], settings=asdict(s), parameters={**plan['parameters'], **params})
     base = trusted_base(printer)
     code, report = combine_image(base,s,pins,edges,batch_size=80,layer_counts=counts,**PROFILE)
-    estimate = re.search(r'total estimated time: ([^;\n]+)', base)
-    base_seconds = sum(int(n)*{'h':3600,'m':60,'s':1}[u] for n,u in re.findall(r'(\d+)([hms])',estimate[1])) if estimate else None
+    base_seconds = slicer_time_seconds(base)
     report.update(settings=asdict(s), base_gcode_sha256=profile['sha256'],
                   base_slicer_estimated_seconds=base_seconds,
                   rough_total_seconds=round(base_seconds+report['motion_seconds_estimate']) if base_seconds is not None else None,

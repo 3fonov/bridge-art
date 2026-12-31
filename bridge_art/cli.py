@@ -2,11 +2,10 @@ import argparse
 from dataclasses import asdict
 import hashlib
 import json
-import re
 from pathlib import Path
 import zipfile
 
-from .gcode import MARKER, combine, load_base
+from .gcode import MARKER, combine, load_base, slicer_time_seconds
 from .geometry import PATTERNS, Settings, preview_svg, ring_stl, strands
 
 
@@ -78,9 +77,8 @@ def build(args):
         code, report = combine(base, s, plan["pattern"])
     report.update({"settings": asdict(s), "source": str(args.base),
                    "base_gcode_sha256": hashlib.sha256(base.encode()).hexdigest()})
-    estimate=re.search(r"total estimated time: ([^;\n]+)",base)
-    if estimate:
-        seconds=sum(int(number)*{"h":3600,"m":60,"s":1}[unit] for number,unit in re.findall(r"(\d+)([hms])",estimate[1]))
+    seconds = slicer_time_seconds(base)
+    if seconds is not None:
         report["base_slicer_estimated_seconds"]=seconds
         report["rough_total_seconds"]=round(seconds+report.get("motion_seconds_estimate",report.get("strand_motion_seconds_estimate",0)))
         report["rough_total_note"]="slicer estimate for base plus custom kinematic motion; not measured on hardware"

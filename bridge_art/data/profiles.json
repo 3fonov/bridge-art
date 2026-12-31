@@ -114,5 +114,19 @@
     "center_y": 115.0,
     "fan_channel": -1,
     "auxiliary_fan": false
+  },
+  "kobra-x": {
+    "label": "Anycubic Kobra X",
+    "model": "Anycubic Kobra X",
+    "filename": "kobra-x-hanger.gcode",
+    "sha256": "9cc37a84a8c58c4b04a49760c7432a23710bb8d53c16d2a2302d28b573ac5c94",
+    "hanger": true,
+    "bed_width": 260.0,
+    "bed_depth": 260.0,
+    "max_z": 260.0,
+    "center_x": 130.0,
+    "center_y": 130.0,
+    "fan_channel": -1,
+    "auxiliary_fan": false
   }
 }

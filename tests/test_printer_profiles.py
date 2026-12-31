@@ -6,10 +6,22 @@ import tempfile
 import unittest
 from bridge_art.geometry import Settings
 from bridge_art.gcode import BEGIN, END, command, patch_shutdown
-from bridge_art.printing import profiles, export_plan
+from bridge_art.printing import profiles, export_plan, trusted_base
 
 
 class PrinterProfileTests(unittest.TestCase):
+    def test_kobra_x_uses_stock_start_and_textured_plate(self):
+        profile = profiles()['kobra-x']
+        self.assertEqual(profile['label'], 'Anycubic Kobra X')
+        self.assertEqual((profile['center_x'], profile['center_y']), (130, 130))
+        code = trusted_base('kobra-x')
+        start, shutdown = code.split('; BRIDGE_ART_INSERT\n')
+        self.assertIn('; curr_bed_type = Textured PEI Plate', code)
+        self.assertIn('G9111 bedTemp=60 extruderTemp=215\n', start)
+        self.assertIn('M140 S60', start)
+        self.assertIn('M140 S0', shutdown)
+        self.assertIn('M104 S0', shutdown)
+
     def test_complete_exports_fit_selected_bed_and_use_its_cooling(self):
         pins = [[math.cos(i*math.tau/24), math.sin(i*math.tau/24)] for i in range(24)]
         for key, profile in profiles().items():
@@ -34,6 +46,8 @@ class PrinterProfileTests(unittest.TestCase):
                     self.assertIn('M106 P1 S255', block)
                 report=json.loads((Path(folder)/'report.json').read_text())
                 self.assertEqual(report['base_gcode_sha256'],profile['sha256'])
+                self.assertGreater(report['base_slicer_estimated_seconds'], 0)
+                self.assertGreater(report['rough_total_seconds'], report['base_slicer_estimated_seconds'])
                 self.assertIn('физически не проверены', report['physical_validation'])
 
     def test_small_bed_checks_eyelet_and_shutdown_height(self):
